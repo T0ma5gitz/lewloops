@@ -2,8 +2,10 @@
 import { BANKS, padsFor, builtinDef, renderBuiltin, peaks as calcPeaks } from './synth.js';
 import {
   uid, newProject, demoProject, plan, locate, patBeats, getPattern, getLayer, layerFor,
-  nextPatternName, quantize, renderMix, encodeWav,
+  nextPatternName, quantize, renderMix, encodeWav, resizePattern,
 } from './song.js';
+import { RES, hasFx, hasLane, LANES } from './fxdsp.js';
+import { DJ, FADERS } from './dj.js';
 import { Engine } from './engine.js';
 import { Timeline } from './timeline.js';
 import { MicRecorder, decodeFile, autoTrim, finishClip, MAX_SECONDS } from './recorder.js';
@@ -36,6 +38,7 @@ const app = {
   brush: null,
   selected: null,
   take: null,  // a recording in progress: {kind:'first'|'layer', ...}
+  fxRec: false, // DJ moves being recorded into the loop
   followPlayhead: true,
   undo: [], redo: [],
   lit: new Map(),
@@ -73,7 +76,11 @@ app.pattern = () => getPattern(app.project, app.project.current);
 const engine = new Engine(app.getSound);
 app.engine = engine;
 engine.onTrigger = (sound, t) => { app.lit.set(sound, t); };
-engine.onEnd = () => { if (app.take?.kind === 'layer') finishLayer(); syncTransport(); };
+engine.onEnd = () => { if (app.take?.kind === 'layer') finishLayer(); if (app.fxRec) dj.finishRec(); syncTransport(); };
+engine.onFxMessage = (m) => {
+  if (m.type === 'wrote') dj.merge(m.list);
+  else if (m.type === 'recDone') dj.done(m.lanes);
+};
 
 app.unlock = () => engine.init();
 app.audition = (sound) => { if (engine.init()) engine.trigger(sound); };
@@ -119,8 +126,9 @@ function restore(json) {
   app.selected = null;
   scheduleSave(); refresh(true);
 }
-function doUndo() { if (app.take) { toast('Finish the take first'); return; } if (!app.undo.length) return; app.redo.push(JSON.stringify(app.project)); restore(app.undo.pop()); toast('Undone'); }
-function doRedo() { if (app.take) { toast('Finish the take first'); return; } if (!app.redo.length) return; app.undo.push(JSON.stringify(app.project)); restore(app.redo.pop()); toast('Redone'); }
+const busy = () => { if (app.take || app.fxRec) { toast(app.fxRec ? 'Finish recording FX first' : 'Finish the take first'); return true; } return false; };
+function doUndo() { if (busy()) return; if (app.take) { toast('Finish the take first'); return; } if (!app.undo.length) return; app.redo.push(JSON.stringify(app.project)); restore(app.undo.pop()); toast('Undone'); }
+function doRedo() { if (busy()) return; if (app.take) { toast('Finish the take first'); return; } if (!app.redo.length) return; app.undo.push(JSON.stringify(app.project)); restore(app.redo.pop()); toast('Redone'); }
 function syncHistory() { $('undoBtn').disabled = !app.undo.length; $('redoBtn').disabled = !app.redo.length; }
 
 // ---------------------------------------------------------------- editing actions
@@ -174,6 +182,7 @@ function play() {
 function stop() {
   if (app.take?.kind === 'first') cancelTake();
   if (app.take?.kind === 'layer') finishLayer();
+  if (app.fxRec) dj.finishRec();
   engine.stop(); syncTransport(); tl.dirty = true;
 }
 function setClick(on) { app.click = on; store.setPref('click2', on); engine.metronome = on; }
@@ -244,7 +253,10 @@ function takeDown(e) {
   else if (st === 'finish') finishLayer();
 }
 
+function showPads() { if (app.bank === 'dj') { app.bank = app.lastBank || 'drums'; renderBanks(); } }
+
 function startFirst() {
+  showPads();
   if (engine.playing) engine.stop();
   app.select(null);
   if (app.project.mode === 'song') { app.project.mode = 'pattern'; refresh(); }
@@ -278,7 +290,7 @@ function closeLoop(e) {
   const beats = bars * 4, bpm = bpmFor(bars);
   const p = app.project, pat = app.pattern();
   app.checkpoint();
-  pat.bars = bars;
+  resizePattern(pat, bars); // (blank, so this only stretches any recorded DJ moves)
   p.bpm = bpm;              // kept exact so the loop is exactly as long as he played it
   for (const h of t.hits) {
     const beat = ((h.time - t.t0) / len) * beats;
@@ -296,6 +308,7 @@ function closeLoop(e) {
 }
 
 function startLayer() {
+  showPads();
   app.take = { kind: 'layer', hits: [], newLayers: [] };
   if (!engine.playing) play();   // starting from stopped; never restarts a running loop
   syncTake(); tl.dirty = true;
@@ -350,7 +363,12 @@ function takeHit(sound, e) {
 
 // ---------------------------------------------------------------- pads
 function renderBanks() {
-  $('banks').innerHTML = BANKS.map((b) => `<button role="tab" data-bank="${b.id}" aria-selected="${b.id === app.bank}">${b.name}</button>`).join('');
+  $('banks').innerHTML = BANKS.map((b) => `<button role="tab" data-bank="${b.id}" aria-selected="${b.id === app.bank}">${b.name}</button>`).join('')
+    + `<button role="tab" class="djtab" data-bank="dj" aria-selected="${app.bank === 'dj'}">DJ</button>`;
+  const isDj = app.bank === 'dj';
+  $('dj').hidden = !isDj; $('pads').hidden = isDj;
+  if (isDj) { $('insts').innerHTML = ''; dj.sync(); return; }
+  app.lastBank = app.bank;
   const bank = BANKS.find((b) => b.id === app.bank);
   $('insts').innerHTML = bank.instruments
     ? bank.instruments.map((i) => `<button data-inst="${i.id}" aria-pressed="${app.inst[bank.id] === i.id}">${i.name}</button>`).join('')
@@ -394,7 +412,7 @@ function padDown(e) {
   engine.init();
   if (pad.dataset.tool) return;
   const sound = pad.dataset.sound; if (!sound) return;
-  engine.trigger(sound);
+  engine.trigger(sound, 0, 1, null, engine.fxLive.pitch ? Math.pow(2, engine.fxLive.pitch) : 1);
   if (app.take) takeHit(sound, e);
   else if (!app.hinted) {
     app.hinted = true;
@@ -439,6 +457,7 @@ function addPattern(copyFrom) {
   const p = app.project;
   app.checkpoint();
   const np = { id: uid(), name: nextPatternName(p), bars: copyFrom ? copyFrom.bars : app.pattern().bars, events: copyFrom ? copyFrom.events.map((e) => ({ ...e, id: uid() })) : [] };
+  if (copyFrom?.fx) np.fx = JSON.parse(JSON.stringify(copyFrom.fx));
   p.patterns.push(np);
   p.song.push(np.id);
   p.current = np.id;
@@ -447,29 +466,49 @@ function addPattern(copyFrom) {
   toast(copyFrom ? `Pattern ${np.name} is a copy of ${copyFrom.name}, added to the song` : `Pattern ${np.name} added to the song`);
 }
 
+// Longer: what's already there repeats to fill it (1 bar -> 2 bars plays bar 1 twice).
+// Shorter: the end is cut off (Undo brings it back). Playback carries on without a jump.
 function setBars(n) {
-  const pat = app.pattern();
+  if (busy()) return;
+  const pat = app.pattern(), old = pat.bars;
+  if (n === old) return;
   app.checkpoint();
-  pat.bars = n;
-  const hidden = pat.events.filter((e) => e.t >= patBeats(pat)).length;
+  let res;
+  engine.keepPlace(() => { res = resizePattern(pat, n); });
+  if (app.selected && !pat.events.includes(app.selected)) app.select(null);
   app.commit();
-  toast(hidden ? `${n} bar${n > 1 ? 's' : ''}. ${hidden} sound${hidden > 1 ? 's' : ''} past the end are kept but silent` : `Pattern ${pat.name}: ${n} bar${n > 1 ? 's' : ''}`);
+  const bars = (k) => `${k} bar${k > 1 ? 's' : ''}`;
+  if (n > old) toast(pat.events.length || hasFx(pat) ? `${bars(n)}: ${old === 1 ? 'bar 1' : 'bars 1–' + old} repeated to fill it` : `Pattern ${pat.name}: ${bars(n)}`);
+  else toast(res.removed ? `${bars(n)}. ${res.removed} sound${res.removed > 1 ? 's' : ''} past the end removed. Undo brings ${res.removed > 1 ? 'them' : 'it'} back` : `Pattern ${pat.name}: ${bars(n)}`);
 }
 
 // ---------------------------------------------------------------- sheets
 let onSheetClose = null;
+// Every sheet has a close button, and can be swiped down or dismissed by tapping outside.
 function openSheet(html, onClose) {
   closeSheet(true);
   const sh = $('sheet');
-  sh.innerHTML = `<div class="grab"></div>${html}`;
+  sh.className = 'sheet'; sh.style.transform = '';
+  sh.innerHTML = `<div class="stop"><div class="grab"></div><button class="sx" aria-label="Close">${icon('x')}</button></div><div class="sbody">${html}</div>`;
   sh.hidden = false; $('scrim').hidden = false;
   onSheetClose = onClose || null;
+  sh.querySelector('.sx').onclick = () => closeSheet();
+  const top = sh.querySelector('.stop');
+  let y0 = null, dy = 0;
+  top.addEventListener('pointerdown', (e) => { if (e.target.closest('.sx')) return; y0 = e.clientY; dy = 0; sh.classList.add('drag'); try { top.setPointerCapture(e.pointerId); } catch {} });
+  top.addEventListener('pointermove', (e) => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); sh.style.transform = `translateY(${dy}px)`; });
+  const end = () => {
+    if (y0 == null) return; y0 = null; sh.classList.remove('drag');
+    if (dy > 70) { sh.classList.add('going'); setTimeout(() => closeSheet(), 170); } else sh.style.transform = '';
+  };
+  top.addEventListener('pointerup', end); top.addEventListener('pointercancel', end);
   return sh;
 }
 function closeSheet(silent) {
   const sh = $('sheet');
   if (sh.hidden) return;
   sh.hidden = true; $('scrim').hidden = true;
+  sh.className = 'sheet'; sh.style.transform = '';
   const cb = onSheetClose; onSheetClose = null;
   sh.innerHTML = '';
   if (cb) cb();
@@ -605,8 +644,12 @@ async function openMenu() {
     <h3>How it works</h3>
     <p><b>Make the first loop.</b> On an empty track, tap Record Loop. Your first pad hit is beat 1. Play two bars (1, 2, 3, 4 / 1, 2, 3, 4), then tap Close Loop on the next 1. That sets the loop length and the tempo, and it starts repeating straight away, exactly as you played it.</p>
     <p><b>Add layers.</b> Pick another sound, tap Add Layer and play along. You hear your new hits as you tap. Tap Finish Layer any time; they join in on the next pass. The loop keeps going.</p>
+    <p><b>DJ.</b> Open the DJ tab while the loop plays. Push the sliders for filter, echo, space, jet, lo-fi and pitch, and drag the record round to scratch. That's just for fun until you tap Rec FX: then your moves are recorded into the loop, play every time round and go into the WAV. Double-tap a slider to switch it off.</p>
+    <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v3.0</p>`);
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v4.0</p>
+    <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
+  sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };
   sh.querySelector('#mDemo').onclick = async () => { closeSheet(); await switchProject(demoProject()); toast('Demo loaded. Press Play'); };
   sh.querySelector('#mExport').onclick = () => openExport();
@@ -650,6 +693,16 @@ function migrate(p) {
   p.bpm = Math.max(40, Math.min(240, +p.bpm || 100));  // may be fractional: set by Close Loop
   if (p.loop == null) p.loop = true;
   p.grid ||= 4; p.mode ||= 'pattern';
+  for (const pat of p.patterns) {
+    if (!pat.fx) continue;
+    const N = patBeats(pat) * RES;
+    for (const k of Object.keys(pat.fx)) {
+      const a = pat.fx[k];
+      if (!LANES.includes(k) || !Array.isArray(a) || !hasLane(a)) { delete pat.fx[k]; continue; }
+      if (a.length !== N) { const b = new Array(N); for (let i = 0; i < N; i++) b[i] = a[i % a.length] ?? null; pat.fx[k] = b; }
+    }
+    if (!Object.keys(pat.fx).length) delete pat.fx;
+  }
   return p;
 }
 
@@ -674,7 +727,7 @@ function openExport() {
         <div class="row"><button id="exShare" class="btn pri wide">${icon('share')}Share</button><a id="exSave" class="btn wide" href="#" role="button">${icon('download')}Save file</a></div>
         <p id="exInfo" class="note"></p>
       </div>
-      <p class="note">Mutes and layer volumes are included. The file is made on this device. Nothing is uploaded.</p>
+      <p class="note">Mutes, layer volumes and recorded DJ moves are included. The file is made on this device. Nothing is uploaded.</p>
     </div>`, () => { if (result) setTimeout(() => URL.revokeObjectURL(result.url), 60000); });
   const opts = sh.querySelectorAll('[data-range]');
   const paint = () => opts.forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.range === range)));
@@ -685,7 +738,7 @@ function openExport() {
     await new Promise((r) => setTimeout(r, 30));
     try {
       const mix = renderMix(p, range, app.getSound, 44100);
-      const blob = encodeWav(mix.data, mix.sr);
+      const blob = encodeWav(mix.L, mix.sr, mix.R);
       const base = (sh.querySelector('#exName').value.trim() || p.name || 'LewLoops track').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) || 'LewLoops track';
       const fname = `${base}.wav`;
       if (result) URL.revokeObjectURL(result.url);
@@ -873,6 +926,28 @@ function showTrim(body, clip, name) {
   body.querySelector('#tmPlace').onclick = () => save(true);
 }
 
+function openFxSheet() {
+  const pat = app.pattern();
+  if (!hasFx(pat)) { toast('No recorded FX in this pattern'); return; }
+  if (busy()) return;
+  const name = (l) => (l === 'scratch' ? 'Scratch' : FADERS.find((f) => f.id === l)?.name || l);
+  const lanes = LANES.filter((l) => hasLane(pat.fx[l]));
+  const sh = openSheet(`<h2>FX moves in pattern ${esc(pat.name)}</h2>
+    <p>These were recorded with Rec FX. They play every time the loop comes round and go into the exported WAV.</p>
+    <div class="list">${lanes.map((l) => `<div class="item"><span class="t"><b>${name(l)}</b></span><button class="btn ghost danger" data-clr="${l}">${icon('trash')}Clear</button></div>`).join('')}</div>
+    <div class="row" style="margin-top:12px"><button id="fxAll" class="btn ghost danger wide">${icon('trash')}Clear all FX moves</button><button id="fxOk" class="btn pri wide">Done</button></div>`);
+  const clear = (ls) => {
+    app.checkpoint();
+    for (const l of ls) delete pat.fx[l];
+    if (!Object.keys(pat.fx).length) delete pat.fx;
+    app.commit(); closeSheet();
+    toast(`${ls.length > 1 ? 'FX moves' : name(ls[0])} cleared. Undo brings ${ls.length > 1 ? 'them' : 'it'} back`);
+  };
+  sh.querySelectorAll('[data-clr]').forEach((b) => b.onclick = () => clear([b.dataset.clr]));
+  sh.querySelector('#fxAll').onclick = () => clear(lanes);
+  sh.querySelector('#fxOk').onclick = () => closeSheet();
+}
+
 function openSampleSheet(id) {
   const s = app.samples.get(id); if (!s) return;
   const used = app.project.layers.some((l) => l.sound === 'mic:' + id);
@@ -915,6 +990,8 @@ function refresh(full) {
   renderPatterns();
   syncHistory();
   tl.layout();
+  if (!app.fxRec) engine.sendLanes();
+  dj.sync();
   if (full) { tl.sc.scrollLeft = 0; renderPads(); }
 }
 
@@ -941,11 +1018,17 @@ function uiLoop() {
   });
   app.anyLit = any;
   if (pos && pos.ended && !engine.playing) syncTransport();
+  dj.frame(performance.now());
   requestAnimationFrame(uiLoop);
 }
 
 // ---------------------------------------------------------------- wiring
 const tl = new Timeline(app);
+app.openFx = () => openFxSheet();
+const dj = new DJ(app, {
+  toast, play: () => play(), openFxSheet: () => openFxSheet(),
+  layout: () => tl.layout(), dirty: () => { tl.dirty = true; }, syncHistory: () => syncHistory(),
+});
 
 function wire() {
   const pads = $('pads');
@@ -982,7 +1065,7 @@ function wire() {
   $('patList').addEventListener('click', (e) => {
     const c = e.target.closest('[data-pat]'); if (!c) return;
     const id = c.dataset.pat, p = app.project;
-    if (app.take) { toast('Finish the take first'); return; }
+    if (busy()) return;
     if (id === '+') { openPatternSheet(app.pattern()); return; }
     if (id === p.current) { openPatternSheet(app.pattern()); return; }
     p.current = id; app.selected = null; app.selChanged(); scheduleSave(); refresh();
@@ -1027,7 +1110,7 @@ async function boot() {
     try { const list = await store.listProjects(); if (list.length) p = await store.loadProject(list[0].id); } catch {}
   }
   const first = !p;
-  if (!p) p = demoProject();
+  if (!p) p = newProject('Track 1');   // first open: a blank track, ready for Record Loop
   app.project = migrate(p);
   engine.project = app.project;
   if (first) await saveNow();
@@ -1037,6 +1120,6 @@ async function boot() {
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  window.lewloops = { app, engine, tl, store, renderMix, encodeWav, takeHit, closeLoop, syncTake };
+  window.lewloops = { app, engine, tl, store, dj, renderMix, encodeWav, takeHit, closeLoop, syncTake, setBars };
 }
 boot();

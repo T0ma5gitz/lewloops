@@ -1,12 +1,22 @@
 # LewLoops
 
-A pocket loop station for iPhone by Wardstar Games. Tap pads, drop sounds anywhere on a looping timeline, record your own samples with the mic, chain patterns into a song and export a real WAV to share.
+A pocket loop station for iPhone by Wardstar Games. Play your first loop on the pads to set the tempo, layer more sounds over it, play DJ effects and scratches, record your own samples with the mic, chain patterns into a song and export a real WAV to share.
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v4
+- Opens on a blank track, ready for Record Loop (the demo beat is in the menu).
+- Making a pattern longer repeats what's there: 1 bar becomes 2 bars of the same, and so on.
+- Every sheet (including the menu) has a close button, closes on a tap outside, and swipes down.
+- **DJ tab:** sliders for Filter, Echo, Space, Jet, Lo-fi and Pitch, plus a record to scratch. Play with them live, or tap
+  Rec FX to record your moves into the loop: they replay every time round and go into the exported WAV (in stereo).
+
+## v3
+- The first loop sets the tempo: Record Loop, play two bars, Close Loop on the next 1. Then Add Layer / Finish Layer.
+
 ## What's in v1 (Christmas test build)
 - 40+ original synthesised sounds: drums (with sleigh bells), sub and rubber bass, e-piano, pluck and bells, and silly FX.
-- Free-placement timeline. Tap to place, drag to move, zoom, undo/redo, per-layer volume and mute. Snap is optional.
+- Free-placement timeline. Tap to select, drag to move, zoom, undo/redo, per-layer volume and mute. Snap is optional.
 - Live recording of pad taps while the loop plays, with an optional click.
 - Patterns A, B, C… with duplicate and a Song chain. A big Loop On/Off switch; Loop Off plays once and stops.
 - Record a Sample: tap to start, live level meter, stop, listen, trim, then save to a pad or place it on the timeline. Import an audio file if the mic is blocked.

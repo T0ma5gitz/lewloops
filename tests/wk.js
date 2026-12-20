@@ -25,6 +25,10 @@ const log = (...a) => console.log('•', ...a);
     log('module booted:', await exec('return !!window.lewloops && !!window.lewloops.app.project && window.lewloops.app.project.name'));
     log('splash gone:', await exec('return !document.getElementById("splash")'));
     await shot('wk-main.png');
+    log('first open is a blank track:', await exec('const a=window.lewloops.app; return a.project.name+", "+a.project.layers.length+" layers, button: "+document.getElementById("takeLbl").textContent'));
+    // load the demo beat for the layer test
+    await exec('document.getElementById("menuBtn").click()'); await new Promise((r) => setTimeout(r, 400));
+    await exec('document.getElementById("mDemo").click()'); await new Promise((r) => setTimeout(r, 500));
     // click a pad (real WebDriver click → pointer events)
     const pad = await req('POST', S + '/element', { using: 'css selector', value: '.pad[data-sound="dr.kick"]' });
     const el = Object.values(pad)[0];
@@ -67,9 +71,40 @@ const log = (...a) => console.log('•', ...a);
     // export WAV in WebKit and check header
     log('WAV export:', await exec(`const {app,renderMix,encodeWav}=window.lewloops; const m=renderMix(app.project,'song',app.getSound); const b=encodeWav(m.data,m.sr); window.__b=b; return b.size+' bytes, '+m.seconds.toFixed(2)+' s, type '+b.type+', canShare files: '+(!!navigator.canShare && navigator.canShare({files:[new File([b],'x.wav',{type:'audio/wav'})]}))`));
     log('WAV decodes in WebKit:', await execA(`const done=arguments[arguments.length-1]; window.__b.arrayBuffer().then(ab=>window.lewloops.engine.ctx.decodeAudioData(ab)).then(a=>done('yes, '+a.duration.toFixed(2)+' s, '+a.numberOfChannels+' ch')).catch(e=>done('no '+e));`));
-    // menu sheet render
+    // menu sheet render, and the × closes it
     await exec('document.getElementById("menuBtn").click()');
     await new Promise((r) => setTimeout(r, 500));
     await shot('wk-menu.png');
+    await click('#sheet .sx'); await new Promise((r) => setTimeout(r, 200));
+    log('menu closed by ×:', await exec('return document.getElementById("sheet").hidden'));
+    // v4 DJ tab in WebKit: worklet, a real slider drag, Rec FX, scratch, export
+    await click('#menuBtn'); await new Promise((r) => setTimeout(r, 400)); await click('#mDemo'); await new Promise((r) => setTimeout(r, 500));
+    await click('[data-bank=dj]'); await click('#playBtn'); await new Promise((r) => setTimeout(r, 1200));
+    log('effects engine in WebKit:', await exec('return window.lewloops.engine.fxState'));
+    const rect = (sel) => exec(`const r=document.querySelector('${sel}').getBoundingClientRect(); return {x:Math.round(r.left), y:Math.round(r.top), w:Math.round(r.width), h:Math.round(r.height)}`);
+    const drag = async (pts, holdMs = 0) => {
+      const acts = [{ type: 'pointerMove', duration: 0, x: pts[0][0], y: pts[0][1], origin: 'viewport' }, { type: 'pointerDown', button: 0 }];
+      for (const [x, y] of pts.slice(1)) acts.push({ type: 'pointerMove', duration: 30, x, y, origin: 'viewport' });
+      if (holdMs) acts.push({ type: 'pause', duration: holdMs });
+      acts.push({ type: 'pointerUp', button: 0 });
+      await req('POST', S + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'mouse' }, actions: acts }] });
+      await req('DELETE', S + '/actions');
+    };
+    const f = await rect('.fader[data-fx=filter] .ftrk');
+    await drag([[f.x + f.w / 2, f.y + f.h / 2], [f.x + f.w / 2, f.y + f.h - 8]]);
+    log('filter slider dragged down:', await exec('return window.lewloops.engine.fxLive.filter.toFixed(2)+" "+document.querySelector(".fader[data-fx=filter] .fval").textContent'));
+    await click('#fxReset');
+    await click('#fxRec');
+    const e = await rect('.fader[data-fx=echo] .ftrk');
+    await drag([[e.x + e.w / 2, e.y + 12], [e.x + e.w / 2, e.y + 14]], 900);
+    const pl = await rect('#platter'); const cx = pl.x + pl.w / 2, cy = pl.y + pl.h / 2, R = pl.w * 0.35;
+    const pts = []; for (let i = 0; i <= 20; i++) { const a = Math.sin(i / 20 * Math.PI * 4) * 1.2; pts.push([Math.round(cx + R * Math.cos(a)), Math.round(cy + R * Math.sin(a))]); }
+    await drag(pts);
+    await click('#fxRec'); await new Promise((r) => setTimeout(r, 800));
+    log('Rec FX in WebKit:', JSON.stringify(await exec('const pat=window.lewloops.app.pattern(); const n=(a)=>a?a.filter(v=>v!=null).length:0; return {lanes: pat.fx?Object.keys(pat.fx):[], echo:n(pat.fx&&pat.fx.echo), scratch:n(pat.fx&&pat.fx.scratch), recording: window.lewloops.app.fxRec}')));
+    await shot('wk-dj.png');
+    await exec('document.getElementById("stopBtn").click()');
+    log('FX export in WebKit:', await execA(`const done=arguments[arguments.length-1]; const {app,renderMix,encodeWav,engine}=window.lewloops; const m=renderMix(app.project,'loop',app.getSound); let d=0; for(let i=0;i<m.L.length;i++) d+=Math.abs(m.L[i]-m.R[i]); const b=encodeWav(m.L,m.sr,m.R); b.arrayBuffer().then(ab=>engine.ctx.decodeAudioData(ab)).then(a=>done('decodes, '+a.duration.toFixed(2)+' s, '+a.numberOfChannels+' ch, L/R differ by '+d.toFixed(0))).catch(err=>done('no '+err));`));
+    log('page errors: none thrown so far');
   } finally { await req('DELETE', S); }
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

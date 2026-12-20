@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>LewLoops</title>
-<meta name="description" content="LewLoops is a pocket loop station: play your first loop on the pads to set the tempo, then add layers over it, record your own samples with the mic, chain patterns and export a WAV to share.">
+<meta name="description" content="LewLoops is a pocket loop station: play your first loop on the pads to set the tempo, add layers over it, play with DJ effects and scratches, record your own samples with the mic, chain patterns and export a WAV to share.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#121418">
 <meta name="color-scheme" content="dark">
@@ -129,6 +129,21 @@
     <nav id="banks" class="banks" role="tablist"></nav>
     <div id="insts" class="insts"></div>
     <div id="pads" class="padgrid"></div>
+    <div id="dj" class="dj" hidden>
+      <div class="djbar">
+        <button id="fxRec" class="pill fxrec" aria-pressed="false"><span class="dot"></span><span>Rec FX</span></button>
+        <button id="fxReset" class="pill">All off</button>
+        <button id="fxClear" class="pill" hidden><svg class="i sm"><use href="#i-trash"/></svg><span>FX moves</span></button>
+        <span id="djNote" class="djnote" hidden>Effects need a newer iOS. Pitch still works.</span>
+      </div>
+      <div class="djmain">
+        <div id="faders" class="faders"></div>
+        <div class="deck">
+          <div id="platter" class="platter" role="button" aria-label="Scratch: drag the record round"><div class="disc"><i class="lbl"></i><i class="mark"></i></div></div>
+          <span class="fnm">Scratch</span>
+        </div>
+      </div>
+    </div>
   </section>
 </main>
 

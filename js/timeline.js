@@ -2,6 +2,8 @@
 // Sounds arrive from pad taps during playback; here taps select, drags move.
 // Times are free (not tied to the grid) unless Snap is on.
 import { patBeats, quantize } from './song.js';
+import { hasFx, hasLane, LANES, BIPOLAR, RES } from './fxdsp.js';
+const FX_COL = { filter: '#3596FF', echo: '#8cc4ff', space: '#c3e0ff', jet: '#5fb0ff', lofi: '#9aa7b8', pitch: '#ffffff', scratch: '#ff8b96' };
 
 const HEAD = 96, RULER = 24, ROW = 46, ADD = 46;
 const BANK_COL = { drums: '#3596FF', bass: '#2f7fe6', keys: '#5fb0ff', fx: '#86c6ff', mine: '#c3e0ff' };
@@ -28,6 +30,7 @@ export class Timeline {
   get pat() { return this.app.pattern(); }
   get beats() { return patBeats(this.pat); }
   get rows() { return this.app.project.layers; }
+  get fxRow() { return hasFx(this.pat); }   // recorded DJ moves get a row under the layers
   get pxb() { return Math.max(4, ((this.W - HEAD - 18) / this.beats)) * this.zoom; }
 
   resize() {
@@ -41,7 +44,7 @@ export class Timeline {
   layout() {
     if (!this.W || !this.app.project) return;
     this.sp.style.width = Math.ceil(HEAD + this.beats * this.pxb + 18) + 'px';
-    this.sp.style.height = Math.ceil(RULER + this.rows.length * ROW + ADD + 60) + 'px'; // room to scroll rows above the edit bar
+    this.sp.style.height = Math.ceil(RULER + (this.rows.length + (this.fxRow ? 1 : 0)) * ROW + ADD + 60) + 'px'; // room to scroll rows above the edit bar
     this.dirty = true;
   }
   setZoom(z, anchorBeat) {
@@ -150,11 +153,12 @@ export class Timeline {
         if (row >= 0 && row < this.rows.length) {
           if (p.x > HEAD - 38) this.app.toggleMute(this.rows[row]);
           else this.app.openLayer(this.rows[row]);
-        }
+        } else if (row === this.rows.length && this.fxRow) this.app.openFx();
         return;
       }
       // tapping an empty part of the timeline just clears the selection
       if (dn.kind === 'empty' && this.app.selected) this.app.select(null);
+      else if (dn.kind === 'empty' && this.fxRow && Math.floor((p.y - RULER + sc.scrollTop) / ROW) === this.rows.length) this.app.openFx();
     };
     sc.addEventListener('pointerup', (e) => end(e, false));
     sc.addEventListener('pointercancel', (e) => {
@@ -197,11 +201,12 @@ export class Timeline {
     const rows = this.rows;
     const endX = this.beatToX(beats);
 
+    const fxRow = this.fxRow, nRows = rows.length + (fxRow ? 1 : 0);
     // row bands
-    for (let i = 0; i <= rows.length; i++) {
+    for (let i = 0; i <= nRows; i++) {
       const y = this.rowToY(i);
       if (y > H || y + ROW < RULER) continue;
-      g.fillStyle = i === rows.length ? '#14171c' : (i % 2 ? '#181b21' : '#1b1f25');
+      g.fillStyle = i === nRows ? '#14171c' : i === rows.length ? '#17161f' : (i % 2 ? '#181b21' : '#1b1f25');
       g.fillRect(HEAD, y, Math.max(0, endX - HEAD), ROW);
     }
     // grid (a guide only)
@@ -277,8 +282,36 @@ export class Timeline {
       g.setLineDash([]); g.lineWidth = 1;
     }
 
+    // recorded DJ moves: one line per effect
+    if (fxRow) {
+      const y = this.rowToY(rows.length), top = y + 6, h = ROW - 12;
+      if (y < H && y + ROW > RULER) {
+        const i0 = Math.max(0, Math.floor((sx / pxb) * RES) - 1), i1 = Math.min(beats * RES, Math.ceil(((sx + W) / pxb) * RES) + 1);
+        g.lineWidth = 2;
+        for (const lane of LANES) {
+          const a = pat.fx[lane]; if (!hasLane(a)) continue;
+          g.strokeStyle = FX_COL[lane]; g.fillStyle = FX_COL[lane];
+          if (lane === 'scratch') {
+            g.globalAlpha = 0.55;
+            for (let i = i0; i < i1; i++) if (a[i] != null) { const x = this.beatToX(i / RES); g.fillRect(x, top + h * 0.15, Math.max(1, pxb / RES + 0.5), h * 0.7); }
+            g.globalAlpha = 1;
+            continue;
+          }
+          g.beginPath(); let pen = false;
+          for (let i = i0; i < i1; i++) {
+            const v = a[i];
+            if (v == null) { pen = false; continue; }
+            const x = this.beatToX(i / RES), yy = BIPOLAR[lane] ? top + h / 2 - v * h / 2 : top + h - v * h;
+            if (pen) g.lineTo(x, yy); else { g.moveTo(x, yy); pen = true; }
+          }
+          g.stroke();
+        }
+        g.lineWidth = 1;
+      }
+    }
+
     // hint row (sounds are added by tapping pads while the loop plays)
-    const ay = this.rowToY(rows.length);
+    const ay = this.rowToY(nRows);
     if (ay < H && ay + ADD > RULER) {
       g.fillStyle = '#8cc4ff'; g.font = '600 13px Outfit, system-ui, sans-serif'; g.textBaseline = 'middle';
       const tk = this.app.take;
@@ -319,6 +352,15 @@ export class Timeline {
       // mute toggle
       drawSpeaker(g, HEAD - 28, y + ROW / 2, l.mute);
       g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, y + ROW - 1, HEAD, 1);
+    }
+    if (fxRow) {
+      const y = this.rowToY(rows.length);
+      if (y < H && y + ROW > RULER) {
+        g.fillStyle = this.app.fxRec ? '#ff8b96' : '#8cc4ff'; g.font = '700 13px Outfit, system-ui, sans-serif';
+        g.fillText(this.app.fxRec ? '● FX' : 'FX moves', 10, y + ROW / 2 - 6);
+        g.fillStyle = '#98a1b0'; g.font = '600 11px Outfit, system-ui, sans-serif';
+        g.fillText('tap to clear', 10, y + ROW / 2 + 9);
+      }
     }
 
     // ruler

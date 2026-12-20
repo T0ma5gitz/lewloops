@@ -17,6 +17,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(URL); await sleep(2000);
   const L = (fn, arg) => p.evaluate(fn, arg);
+  // v4 opens on a blank track: load the demo beat to have blocks to tap
+  await p.tap('#menuBtn'); await p.waitForSelector('#mDemo'); await p.tap('#mDemo'); await sleep(400);
   const count = () => L(() => window.lewloops.app.project.patterns.reduce((n, pt) => n + pt.events.length, 0));
 
   // 6. tapping the timeline never adds: 40 taps all over it

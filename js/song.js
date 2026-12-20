@@ -1,5 +1,6 @@
 // Project model, arrangement maths and the WAV mixdown.
 // Times inside a pattern are stored in beats (floats, not tied to any grid).
+import { laneAt, hasFx, renderFx, RES } from './fxdsp.js';
 
 export const BEATS_PER_BAR = 4;
 export const MASTER = 0.7;
@@ -84,67 +85,97 @@ export function quantize(t, grid) { const g = 1 / grid; return Math.round(t / g)
 
 // ---------- mixdown ----------
 
-function resampleRead(data, sr, outSr) {
-  if (sr === outSr) return data;
-  const ratio = sr / outSr, n = Math.floor(data.length / ratio), out = new Float32Array(n);
-  for (let i = 0; i < n; i++) {
-    const p = i * ratio, a = Math.floor(p), f = p - a;
-    out[i] = data[a] * (1 - f) + (data[a + 1] ?? 0) * f;
-  }
-  return out;
-}
-
 /**
- * Render the arrangement to a mono float mix.
+ * Render the arrangement.
  * range: 'loop' = one pass of the current pattern (tails wrap so it loops seamlessly),
  *        'song' = the full chained arrangement once, with natural tails.
+ * Recorded DJ moves are included: pitch per hit here, the rest through the same effects
+ * chain the live output uses (fxdsp.js). Returns stereo L/R (data = L, for mono callers).
  */
 export function renderMix(project, range, getSound, outSr = 44100) {
   const mode = range === 'song' ? 'song' : 'pattern';
   const pl = plan(project, mode);
+  const withFx = pl.segs.some((s) => hasFx(s.pat));
   const spb = 60 / project.bpm;
   const lenSec = pl.total * spb;
   const body = Math.round(lenSec * outSr);
-  const tail = range === 'song' ? Math.round(4 * outSr) : 0;
+  const tail = range === 'song' ? Math.round((withFx ? 6 : 4) * outSr) : 0;
   const mix = new Float32Array(body + tail);
   const evs = eventsInRange(project, pl, 0, pl.total, false);
   const cache = new Map();
-  for (const { abs, ev } of evs) {
+  for (const { abs, ev, pat } of evs) {
     const layer = getLayer(project, ev.layer);
     if (!layer || layer.mute) continue;
-    let s = cache.get(layer.sound);
-    if (s === undefined) {
-      const raw = getSound(layer.sound);
-      s = raw ? resampleRead(raw.data, raw.sr, outSr) : null;
-      cache.set(layer.sound, s);
-    }
-    if (!s) continue;
+    let raw = cache.get(layer.sound);
+    if (raw === undefined) { raw = getSound(layer.sound) || null; cache.set(layer.sound, raw); }
+    if (!raw) continue;
+    const pv = laneAt(pat.fx?.pitch, ev.t);
+    const rate = pv ? Math.pow(2, pv) : 1;
+    const step = rate * raw.sr / outSr, d = raw.data;
     const g = (ev.vel ?? 1) * layer.vol * MASTER;
     const start = Math.round(abs * spb * outSr);
-    for (let i = 0; i < s.length; i++) {
+    const n = step === 1 ? d.length : Math.floor(d.length / step);
+    for (let i = 0; i < n; i++) {
       let j = start + i;
       if (j >= mix.length) {
         if (range !== 'song') j %= body; else break;
       }
-      mix[j] += s[i] * g;
+      let v;
+      if (step === 1) v = d[i];
+      else { const q = i * step, a = Math.floor(q), f = q - a; v = d[a] * (1 - f) + (d[a + 1] ?? 0) * f; }
+      mix[j] += v * g;
     }
+  }
+  let L = mix, R = mix;
+  if (withFx) {
+    const lanes = {};
+    for (const p of project.patterns) if (p.fx) lanes[p.id] = p.fx;
+    const tr = { bpm: project.bpm, loop: range !== 'song', total: pl.total, segs: pl.segs.map((s) => ({ id: s.pat.id, start: s.start, len: s.len })) };
+    ({ L, R } = renderFx(range === 'song' ? mix : mix.subarray(0, body), outSr, lanes, tr, range === 'song' ? 1 : 2));
   }
   // soft limiter above -1 dBFS, same ceiling the live output uses
   const th = 0.89;
-  for (let i = 0; i < mix.length; i++) {
-    const x = mix[i], a = Math.abs(x);
-    if (a > th) mix[i] = Math.sign(x) * (th + (1 - th) * Math.tanh((a - th) / (1 - th)));
-  }
-  let end = mix.length;
+  const limit = (m) => {
+    for (let i = 0; i < m.length; i++) {
+      const x = m[i], a = Math.abs(x);
+      if (a > th) m[i] = Math.sign(x) * (th + (1 - th) * Math.tanh((a - th) / (1 - th)));
+    }
+  };
+  limit(L); if (R !== L) limit(R);
+  let end = L.length;
   if (tail) {
     end = body;
-    for (let i = mix.length - 1; i >= body; i--) if (Math.abs(mix[i]) > 1e-4) { end = i + 1; break; }
-    end = Math.min(mix.length, end + Math.round(0.05 * outSr));
+    for (let i = L.length - 1; i >= body; i--) if (Math.abs(L[i]) > 1e-4 || Math.abs(R[i]) > 1e-4) { end = i + 1; break; }
+    end = Math.min(L.length, end + Math.round(0.05 * outSr));
   }
-  return { data: mix.subarray(0, end), sr: outSr, seconds: end / outSr };
+  return { data: L.subarray(0, end), L: L.subarray(0, end), R: R.subarray(0, end), sr: outSr, seconds: end / outSr };
 }
 
-export function encodeWav(mono, sr) {
+// Change a pattern's length. Growing repeats what is already there (bar 1 becomes bars 1
+// and 2, and so on), sounds and recorded DJ moves alike; shrinking cuts off the end.
+export function resizePattern(pat, bars) {
+  const oldB = patBeats(pat), newB = Math.max(1, bars) * BEATS_PER_BAR;
+  const keep = pat.events.filter((e) => e.t >= 0 && e.t < oldB);
+  const out = [];
+  for (let k = 0; k * oldB < newB; k++) {
+    for (const e of keep) { const t = e.t + k * oldB; if (t < newB) out.push(k ? { ...e, id: uid(), t } : e); }
+  }
+  const removed = keep.filter((e) => e.t >= newB).length;
+  pat.events = out;
+  if (pat.fx) {
+    const P = oldB * RES, N = newB * RES;
+    for (const lane of Object.keys(pat.fx)) {
+      const a = pat.fx[lane]; if (!a) continue;
+      const b = new Array(N);
+      for (let i = 0; i < N; i++) b[i] = a[i % P] ?? null;
+      pat.fx[lane] = b;
+    }
+  }
+  pat.bars = Math.max(1, bars);
+  return { removed };
+}
+
+export function encodeWav(mono, sr, right = mono) {
   const ch = 2, n = mono.length, bytes = n * ch * 2;
   const buf = new ArrayBuffer(44 + bytes), v = new DataView(buf);
   const w = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
@@ -153,10 +184,9 @@ export function encodeWav(mono, sr) {
   v.setUint32(24, sr, true); v.setUint32(28, sr * ch * 2, true); v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
   w(36, 'data'); v.setUint32(40, bytes, true);
   let o = 44;
+  const q = (x) => { const s = Math.max(-1, Math.min(1, x)); return s < 0 ? Math.round(s * 32768) : Math.round(s * 32767); };
   for (let i = 0; i < n; i++) {
-    const s = Math.max(-1, Math.min(1, mono[i]));
-    const q = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
-    v.setInt16(o, q, true); v.setInt16(o + 2, q, true); o += 4;
+    v.setInt16(o, q(mono[i]), true); v.setInt16(o + 2, q(right[i]), true); o += 4;
   }
   return new Blob([buf], { type: 'audio/wav' });
 }
