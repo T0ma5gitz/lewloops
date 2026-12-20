@@ -45,19 +45,9 @@ const log = (...a) => console.log('•', ...a);
   st = await p.evaluate(() => { const a = window.lewloops.app; const l = a.project.layers.find((l) => l.sound.startsWith('mic:')); return a.pattern().events.filter((e) => e.layer === l.id).map((e) => e.t); });
   log('mic event beat after drag (snap off):', st, 'on 1/16 grid?', st.map((t) => Math.abs(t * 4 - Math.round(t * 4)) < 1e-6));
 
-  // 3. tap-to-place on the kick row off grid
+  // 3. (v2) timeline taps only select; sounds come from pad taps during playback, covered in tests/v2.js
   await p.evaluate(() => { window.lewloops.tl.sc.scrollTop = 0; });
-  const before = await p.evaluate(() => window.lewloops.app.pattern().events.length);
   await p.tap('#selClose');
-  const kx = await p.evaluate(() => window.lewloops.tl.beatToX(3.3));
-  await p.mouse.click(tl.x + kx, tl.y + 24 + 23);
-  const after = await p.evaluate(() => { const a = window.lewloops.app; const e = a.pattern().events[a.pattern().events.length - 1]; return [a.pattern().events.length, e.t.toFixed(3), a.project.layers.find((l) => l.id === e.layer).sound]; });
-  log('tap place on kick row:', before, '->', JSON.stringify(after));
-
-  // 4. undo / redo
-  await p.tap('#undoBtn'); const u = await p.evaluate(() => window.lewloops.app.pattern().events.length);
-  await p.tap('#redoBtn'); const r = await p.evaluate(() => window.lewloops.app.pattern().events.length);
-  log('undo/redo counts:', u, r);
 
   // 5. duplicate pattern A -> new pattern in chain
   await p.tap('#patList [data-pat]:first-child'); // A is current: opens sheet

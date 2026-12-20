@@ -35,13 +35,17 @@ const log = (...a) => console.log('•', ...a);
     await new Promise((r) => setTimeout(r, 1500));
     log('position after 1.5s play:', await exec('const p=window.lewloops.engine.position(); return p ? (p.abs.toFixed(2)+" beats, playing="+window.lewloops.engine.playing) : "null"'));
     await shot('wk-playing.png');
+    // v2: a real pad click while playing records the sound at the playhead
+    const n0 = await exec('return window.lewloops.app.pattern().events.length');
+    const clap = Object.values(await req('POST', S + '/element', { using: 'css selector', value: '.pad[data-sound="dr.clap"]' }))[0];
+    await req('POST', S + `/element/${clap}/click`, {});
+    const rec = await exec(`const a=window.lewloops.app; const l=a.project.layers.find(l=>l.sound==='dr.clap'); const evs=a.project.patterns.flatMap(p=>p.events.filter(e=>e.layer===l.id)); return {added: a.project.patterns.reduce((n,p)=>n+p.events.length,0), t: evs.length ? evs[evs.length-1].t : null}`);
+    log('pad click while playing recorded clap at beat:', rec.t && rec.t.toFixed(3), '| events', n0, '->', rec.added);
     await exec('document.getElementById("stopBtn").click()');
-    // free placement + IndexedDB save + reload
-    log('place off-grid:', await exec(`const a=window.lewloops.app; a.brush='fx.honk'; a.place(null, 2.37); return a.pattern().events.at(-1).t`));
     await new Promise((r) => setTimeout(r, 800));
     await req('POST', S + '/refresh', {});
     await new Promise((r) => setTimeout(r, 1500));
-    log('after reload, honk event persisted:', await exec(`const a=window.lewloops.app; const l=a.project.layers.find(l=>l.sound==='fx.honk'); return !!l && a.pattern().events.some(e=>e.layer===l.id && Math.abs(e.t-2.37)<1e-6)`));
+    log('after reload, clap persisted:', await exec(`const a=window.lewloops.app; const l=a.project.layers.find(l=>l.sound==='dr.clap'); return !!l && a.project.patterns.some(p=>p.events.some(e=>e.layer===l.id))`));
     log('splash replayed on reload (should be false):', await exec('return !!document.getElementById("splash")'));
     // mic via mock capture device
     const mic = await execA(`const done=arguments[arguments.length-1]; (async()=>{ try{ const {engine}=window.lewloops; engine.init(); const m=await import('./js/recorder.js'); const r=new m.MicRecorder(engine.ctx); await r.start(); await new Promise(x=>setTimeout(x,1200)); const c=r.stop(); let pk=0; for(const v of c.data) pk=Math.max(pk,Math.abs(v)); done('ok len='+c.data.length+' sr='+c.sr+' peak='+pk.toFixed(3)); }catch(e){ done('err '+e.name+': '+e.message); } })();`);

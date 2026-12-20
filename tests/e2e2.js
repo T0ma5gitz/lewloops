@@ -33,29 +33,14 @@ const log = (...a) => console.log('•', ...a);
   log('playing after denial:', await p.evaluate(() => window.lewloops.engine.playing));
   await p.tap('#stopBtn');
 
-  // tap-to-place in a gap (tail region) and undo/redo
+  // v2: pad taps while playing record at the playhead (Snap on -> lands on the grid)
   await p.tap('#banks [data-bank=drums]');
-  const tl = await p.locator('#tls').boundingBox();
-  const n0 = await p.evaluate(() => window.lewloops.app.pattern().events.length);
-  const kx = await p.evaluate(() => window.lewloops.tl.beatToX(3.55));
-  await p.mouse.click(tl.x + kx, tl.y + 24 + 23);
-  const last = await p.evaluate(() => { const a = window.lewloops.app, ev = a.pattern().events.at(-1); return [a.pattern().events.length, +ev.t.toFixed(4), a.project.layers.find((l) => l.id === ev.layer).sound]; });
-  log('tap-place in kick tail:', n0, '->', JSON.stringify(last));
-  await p.tap('#undoBtn'); const u = await p.evaluate(() => window.lewloops.app.pattern().events.length);
-  await p.tap('#redoBtn'); const r = await p.evaluate(() => window.lewloops.app.pattern().events.length);
-  log('undo/redo:', u, r);
-  // Snap on: placement lands on grid
   await p.tap('#snapBtn');
-  const sx = await p.evaluate(() => window.lewloops.tl.beatToX(6.1));
-  await p.mouse.click(tl.x + sx, tl.y + 24 + 46 + 23);
-  log('snap placement t:', await p.evaluate(() => window.lewloops.app.pattern().events.at(-1).t));
-  await p.tap('#snapBtn');
-
-  // live record pad taps while playing
-  await p.tap('#recBtn'); await p.waitForTimeout(400);
+  await p.tap('#playBtn'); await p.waitForTimeout(400);
   for (let i = 0; i < 3; i++) { await p.tap('.pad[data-sound="dr.clap"]'); await p.waitForTimeout(333); }
-  await p.tap('#recBtn'); await p.tap('#stopBtn');
-  log('live-recorded claps:', await p.evaluate(() => { const a = window.lewloops.app; const l = a.project.layers.find((l) => l.sound === 'dr.clap'); return a.project.patterns.flatMap((pt) => pt.events.filter((e) => e.layer === l.id).map((e) => pt.name + '@' + e.t.toFixed(3))); }));
+  await p.tap('#stopBtn');
+  await p.tap('#snapBtn');
+  log('pad-recorded claps (snap on):', await p.evaluate(() => { const a = window.lewloops.app; const l = a.project.layers.find((l) => l.sound === 'dr.clap'); return a.project.patterns.flatMap((pt) => pt.events.filter((e) => e.layer === l.id).map((e) => pt.name + '@' + e.t.toFixed(3))); }));
 
   // mix checks: mute excluded, seamless loop, limiter amount
   const res = await p.evaluate(() => {

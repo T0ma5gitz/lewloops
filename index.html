@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>LewLoops</title>
-<meta name="description" content="LewLoops is a pocket loop station: tap pads, place sounds anywhere on a looping timeline, record your own samples with the mic, chain patterns and export a WAV to share.">
+<meta name="description" content="LewLoops is a pocket loop station: tap pads in time while the loop plays to build a beat, record your own samples with the mic, chain patterns and export a WAV to share.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#121418">
 <meta name="color-scheme" content="dark">
@@ -13,20 +13,20 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="application-name" content="LewLoops">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
-<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png?v=2">
+<link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png?v=2">
 <!-- share metadata -->
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://t0ma5gitz.github.io/lewloops/">
 <meta property="og:site_name" content="Wardstar Games">
 <meta property="og:title" content="LewLoops">
 <meta property="og:description" content="Tap pads, loop beats, record your own sounds and share the track.">
-<meta property="og:image" content="https://t0ma5gitz.github.io/lewloops/icons/icon-512.png">
+<meta property="og:image" content="https://t0ma5gitz.github.io/lewloops/icons/icon-512.png?v=2">
 <meta property="og:image:width" content="512">
 <meta property="og:image:height" content="512">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:image" content="https://t0ma5gitz.github.io/lewloops/icons/icon-512.png">
+<meta name="twitter:image" content="https://t0ma5gitz.github.io/lewloops/icons/icon-512.png?v=2">
 <link rel="preload" href="fonts/outfit-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/app.css">
 </head>
@@ -80,7 +80,7 @@
   <section class="transport" aria-label="Transport">
     <button id="playBtn" class="tbtn play" aria-label="Play"><svg class="i"><use href="#i-play"/></svg><span>Play</span></button>
     <button id="stopBtn" class="tbtn" aria-label="Stop"><svg class="i"><use href="#i-stop"/></svg><span>Stop</span></button>
-    <button id="recBtn" class="tbtn rec" aria-label="Record pad taps live" aria-pressed="false"><svg class="i"><use href="#i-rec"/></svg><span>Rec</span></button>
+    <button id="recBtn" class="tbtn rec on" aria-label="Record pad taps into the loop" aria-pressed="true"><svg class="i"><use href="#i-rec"/></svg><span id="recLbl">Rec</span></button>
     <button id="loopBtn" class="loopsw" role="switch" aria-checked="true" aria-label="Loop">
       <svg class="i"><use href="#i-loop"/></svg><span class="lbl">Loop <b id="loopState">On</b></span><span class="knob"></span>
     </button>
@@ -113,16 +113,16 @@
   <section id="tl" class="timeline" aria-label="Timeline">
     <canvas id="tlc"></canvas>
     <div id="tls" class="scroller"><div id="tlsp" class="spacer"></div></div>
+    <div id="selBar" class="selbar" hidden>
+      <span id="selName" class="selname"></span>
+      <button id="selLeft" class="ib" aria-label="Nudge earlier"><svg class="i"><use href="#i-left"/></svg></button>
+      <button id="selRight" class="ib" aria-label="Nudge later"><svg class="i"><use href="#i-right"/></svg></button>
+      <button id="selCopy" class="ib" aria-label="Duplicate"><svg class="i"><use href="#i-copy"/></svg></button>
+      <button id="selDel" class="ib danger" aria-label="Delete"><svg class="i"><use href="#i-trash"/></svg></button>
+      <button id="selClose" class="ib" aria-label="Done"><svg class="i"><use href="#i-check"/></svg></button>
+    </div>
   </section>
 
-  <div id="selBar" class="selbar" hidden>
-    <span id="selName" class="selname"></span>
-    <button id="selLeft" class="ib" aria-label="Nudge earlier"><svg class="i"><use href="#i-left"/></svg></button>
-    <button id="selRight" class="ib" aria-label="Nudge later"><svg class="i"><use href="#i-right"/></svg></button>
-    <button id="selCopy" class="ib" aria-label="Duplicate"><svg class="i"><use href="#i-copy"/></svg></button>
-    <button id="selDel" class="ib danger" aria-label="Delete"><svg class="i"><use href="#i-trash"/></svg></button>
-    <button id="selClose" class="ib" aria-label="Done"><svg class="i"><use href="#i-check"/></svg></button>
-  </div>
 
   <section class="pads" aria-label="Sound pads">
     <nav id="banks" class="banks" role="tablist"></nav>

@@ -1,5 +1,6 @@
-// Free-placement timeline drawn on a canvas that sits under a native scroller.
-// Taps place sounds at any position; the grid is only a visual guide unless Snap is on.
+// Timeline drawn on a canvas that sits under a native scroller.
+// Sounds arrive from pad taps during playback; here taps select, drags move.
+// Times are free (not tied to the grid) unless Snap is on.
 import { patBeats, quantize } from './song.js';
 
 const HEAD = 96, RULER = 24, ROW = 46, ADD = 46;
@@ -40,7 +41,7 @@ export class Timeline {
   layout() {
     if (!this.W || !this.app.project) return;
     this.sp.style.width = Math.ceil(HEAD + this.beats * this.pxb + 18) + 'px';
-    this.sp.style.height = Math.ceil(RULER + this.rows.length * ROW + ADD + 8) + 'px';
+    this.sp.style.height = Math.ceil(RULER + this.rows.length * ROW + ADD + 60) + 'px'; // room to scroll rows above the edit bar
     this.dirty = true;
   }
   setZoom(z, anchorBeat) {
@@ -58,23 +59,22 @@ export class Timeline {
   // ----- input -----
   local(e) { const r = this.sc.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; }
 
-  hitEvent(x, y) {
+  // Every block under (x, y), closest onset first. The whole block is a target:
+  // tapping the timeline only ever selects, it never adds sounds.
+  hitEvents(x, y) {
     const row = Math.floor((y - RULER + this.sc.scrollTop) / ROW);
-    if (row < 0 || row >= this.rows.length) return null;
+    if (row < 0 || row >= this.rows.length) return [];
     const layer = this.rows[row];
-    let best = null, bd = 1e9;
+    const w = Math.max(28, this.blockW(layer.sound));
+    const out = [];
     for (const ev of this.pat.events) {
       if (ev.layer !== layer.id || ev.t >= this.beats) continue;
       const ex = this.beatToX(ev.t);
-      // only the start of a block grabs it, so taps in a long tail can still place sounds
-      const w = Math.max(12, Math.min(18, this.blockW(layer.sound)));
-      if (x >= ex - 8 && x <= ex + w) {
-        const d = Math.abs(x - ex);
-        if (d < bd) { bd = d; best = ev; }
-      }
+      if (x >= ex - 12 && x <= ex + w) out.push({ ev, d: Math.abs(x - ex) });
     }
-    return best;
+    return out.sort((a, b) => a.d - b.d).map((o) => o.ev);
   }
+  hitEvent(x, y) { return this.hitEvents(x, y)[0] || null; }
 
   bind() {
     const sc = this.sc;
@@ -92,9 +92,14 @@ export class Timeline {
       this.down = { x: p.x, y: p.y, id: e.pointerId, moved: false, t: performance.now() };
       if (p.y < RULER) { this.down.kind = 'ruler'; return; }
       if (p.x < HEAD) { this.down.kind = 'head'; return; }
-      const ev = this.hitEvent(p.x, p.y);
-      if (ev) {
+      const hits = this.hitEvents(p.x, p.y);
+      if (hits.length) {
+        // keep the current selection as the drag target if it is under the finger
+        const cur = this.app.selected;
+        const ev = hits.includes(cur) ? cur : hits[0];
         this.down.kind = 'event';
+        this.down.hits = hits;
+        this.down.wasSelected = ev === cur;
         this.drag = { ev, t0: ev.t, layer0: ev.layer, started: false };
         this.app.select(ev);
         try { sc.setPointerCapture(e.pointerId); } catch {}
@@ -129,6 +134,13 @@ export class Timeline {
           this.app.commit('Moved');
           const layer = this.rows.find((l) => l.id === d.ev.layer);
           if (layer && d.ev.layer !== d.layer0) this.app.audition(layer.sound);
+        } else if (!cancelled && dn.hits.length > 1) {
+          // sounds stacked on top of each other: each tap picks the next one
+          if (dn.wasSelected) {
+            const i = dn.hits.indexOf(d.ev);
+            this.app.select(dn.hits[(i + 1) % dn.hits.length]);
+          }
+          this.app.toast(`${dn.hits.length} sounds here. Tap again for the next one`);
         }
         return;
       }
@@ -138,18 +150,11 @@ export class Timeline {
         if (row >= 0 && row < this.rows.length) {
           if (p.x > HEAD - 38) this.app.toggleMute(this.rows[row]);
           else this.app.openLayer(this.rows[row]);
-        } else if (row === this.rows.length) this.app.toast('Tap a pad, then tap this row to place it');
+        }
         return;
       }
-      if (dn.kind === 'empty') {
-        const row = Math.floor((p.y - RULER + sc.scrollTop) / ROW);
-        let t = (p.x - HEAD + sc.scrollLeft) / this.pxb;
-        if (t < 0 || t >= this.beats) return;
-        if (this.app.project.snap) t = Math.min(this.beats - 1e-3, quantize(t, this.app.project.grid));
-        if (this.app.selected) { this.app.select(null); return; }
-        if (row >= 0 && row < this.rows.length) this.app.place(this.rows[row].id, t);
-        else if (row === this.rows.length) this.app.place(null, t);
-      }
+      // tapping an empty part of the timeline just clears the selection
+      if (dn.kind === 'empty' && this.app.selected) this.app.select(null);
     };
     sc.addEventListener('pointerup', (e) => end(e, false));
     sc.addEventListener('pointercancel', (e) => {
@@ -256,14 +261,14 @@ export class Timeline {
     }
     g.globalAlpha = 1;
 
-    // add row hint
+    // hint row (sounds are added by tapping pads while the loop plays)
     const ay = this.rowToY(rows.length);
     if (ay < H && ay + ADD > RULER) {
-      g.setLineDash([5, 5]); g.strokeStyle = 'rgba(53,150,255,.45)';
-      rr(g, HEAD + 4, ay + 6, Math.max(0, Math.min(W, endX) - HEAD - 8), ADD - 12, 8); g.stroke(); g.setLineDash([]);
       g.fillStyle = '#8cc4ff'; g.font = '600 13px Outfit, system-ui, sans-serif'; g.textBaseline = 'middle';
-      const brush = this.app.brush ? this.app.soundName(this.app.brush) : 'a pad sound';
-      g.fillText(`Tap here to place ${brush}`, HEAD + 14, ay + ADD / 2);
+      const msg = this.app.engine.playing
+        ? (this.app.armed ? 'Tap pads in time to add them here' : 'Jam mode: pads play without recording')
+        : 'Press Play, then tap pads to add sounds';
+      g.fillText(msg, HEAD + 14, ay + ADD / 2);
     }
 
     // playhead (illuminated)
@@ -299,14 +304,10 @@ export class Timeline {
       drawSpeaker(g, HEAD - 28, y + ROW / 2, l.mute);
       g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, y + ROW - 1, HEAD, 1);
     }
-    if (ay < H) {
-      g.fillStyle = '#8cc4ff'; g.font = '700 22px Outfit, system-ui, sans-serif';
-      g.fillText('+', 14, ay + ADD / 2 + 1);
-      g.font = '600 13px Outfit, system-ui, sans-serif'; g.fillText('New layer', 32, ay + ADD / 2);
-    }
 
     // ruler
-    g.fillStyle = this.app.recording ? '#3a1d24' : '#1f232a'; g.fillRect(0, 0, W, RULER);
+    const recLive = this.app.armed && this.app.engine.playing;
+    g.fillStyle = recLive ? '#3a1d24' : '#1f232a'; g.fillRect(0, 0, W, RULER);
     g.font = '600 12px Outfit, system-ui, sans-serif'; g.textBaseline = 'middle';
     for (let b = b0; b <= b1; b++) {
       const x = this.beatToX(b);
@@ -324,8 +325,8 @@ export class Timeline {
       }
     }
     g.fillStyle = '#1f232a'; g.fillRect(0, 0, HEAD, RULER);
-    g.fillStyle = this.app.recording ? '#ff8b96' : '#8cc4ff'; g.font = '700 12px Outfit, system-ui, sans-serif';
-    g.fillText(this.app.recording ? '● REC' : `Pattern ${pat.name}`, 10, RULER / 2);
+    g.fillStyle = recLive ? '#ff8b96' : '#8cc4ff'; g.font = '700 12px Outfit, system-ui, sans-serif';
+    g.fillText(recLive ? `● REC ${pat.name}` : `Pattern ${pat.name}`, 10, RULER / 2);
   }
 }
 
