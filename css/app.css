@@ -50,9 +50,33 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   background: radial-gradient(120% 80% at 50% 45%, #1d2230 0%, var(--bg) 60%);
   color: var(--ink); pointer-events: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
 }
-#splash.wait { pointer-events: auto; cursor: pointer; }
+#splash.wait, #splash.tapped { pointer-events: auto; cursor: pointer; }
+#splash.go { pointer-events: none; }
+/* the start screen: just one glowing button in the middle */
+.startbtn {
+  position: absolute; left: 50%; top: 75%; transform: translate(-50%, -50%); z-index: 2; /* centre of the bottom half, in thumb reach */
+  width: 210px; height: 210px; border-radius: 50%; display: grid; place-items: center; padding: 0;
+  background: none; -webkit-tap-highlight-color: transparent;
+}
+.startbtn .core {
+  position: relative; z-index: 1; width: 168px; height: 168px; border-radius: 50%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: none;
+  background: radial-gradient(circle at 50% 30%, #5fb0ff 0%, #3596FF 45%, #1d6fd6 100%);
+  box-shadow: 0 0 0 7px rgba(53,150,255,.16), 0 0 0 8px rgba(255,255,255,.06), 0 10px 40px rgba(53,150,255,.55), inset 0 2px 0 rgba(255,255,255,.35), inset 0 -6px 14px rgba(0,30,80,.35);
+  color: #fff; transition: transform .12s cubic-bezier(.3,1.5,.5,1);
+}
+#splash .startbtn .core svg { width: 64px; height: 64px; fill: #fff; margin: -4px 0 -8px 8px; filter: drop-shadow(0 2px 3px rgba(0,30,80,.35)); }
+.startbtn .core b { font-size: 14px; line-height: 1; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.startbtn .halo { position: absolute; inset: 21px; border-radius: 50%; border: 2px solid rgba(53,150,255,.55); animation: spHalo 2.2s cubic-bezier(.2,.6,.3,1) infinite; pointer-events: none; }
+.startbtn .halo.h2 { animation-delay: 1.1s; }
+@keyframes spHalo { from { transform: scale(1); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
+.startbtn:active .core { transform: scale(.93); }
+.startbtn:focus-visible { outline: none; }
+.startbtn:focus-visible .core { box-shadow: 0 0 0 4px #fff, 0 10px 40px rgba(53,150,255,.55); }
+#splash.tapped .startbtn { pointer-events: none; animation: spBurst .34s cubic-bezier(.3,0,.8,.4) both; }
+@keyframes spBurst { 0% { transform: translate(-50%, -50%) scale(.93); opacity: 1; } 35% { transform: translate(-50%, -50%) scale(.88); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(1.7); opacity: 0; filter: blur(6px); } }
 #splash .wm { width: min(72vw, 440px); opacity: 0; will-change: transform, opacity; position: relative; z-index: 1; }
-#splash svg { display: block; width: 100%; height: auto; overflow: visible; }
+#splash .wm svg { display: block; width: 100%; height: auto; overflow: visible; }
 #splash .txt, #splash .bar, #splash .head { transform-box: fill-box; transform-origin: center; }
 #splash .ring, #splash .arc { stroke-dasharray: 1300; stroke-dashoffset: 1300; }
 #splash .bar, #splash .head { transform: scale(0); }
@@ -68,7 +92,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 @keyframes spBar { from { transform: scale(1, 0); } to { transform: none; } }
 @keyframes spPop { from { transform: scale(0) rotate(-40deg); } to { transform: none; } }
 
-#splash.hit svg { animation: spThump .6s cubic-bezier(.2,.9,.3,1); }
+#splash.hit .wm svg { animation: spThump .6s cubic-bezier(.2,.9,.3,1); }
 #splash.hit .bar { animation: spBounce .5s cubic-bezier(.3,1.4,.5,1) calc(var(--i) * .03s) both; }
 @keyframes spThump {
   0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(53,150,255,0)); }
@@ -84,15 +108,6 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #splash.hit .shock { animation: spShock .9s cubic-bezier(.1,.7,.3,1); }
 @keyframes spShock { 0% { opacity: .75; transform: scale(.25); } 100% { opacity: 0; transform: scale(2.6); } }
 
-#splash .tap {
-  position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 18vh); text-align: center;
-  font-weight: 600; font-size: 16px; letter-spacing: .14em; text-transform: uppercase; color: #8cc4ff; opacity: 0;
-  transition: opacity .35s ease;
-}
-#splash.wait .tap { opacity: 1; animation: spTap 1.6s ease-in-out .35s infinite; }
-#splash.hit .tap, #splash.go .tap { opacity: 0; animation: none; }
-@keyframes spTap { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
-
 #splash.go .wm { animation: spZoom .5s cubic-bezier(.55,0,.85,.2) both; }
 @keyframes spZoom { from { opacity: 1; transform: none; } 12% { opacity: 1; } to { opacity: 0; transform: scale(7); } }
 #splash.go { opacity: 0; transition: opacity .3s ease .25s; }
@@ -102,8 +117,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   #splash .bar, #splash .head { transform: none; }
   #splash.in .wm { animation: spFade .4s ease both; }
   #splash.in .txt, #splash.in .ring, #splash.in .arc, #splash.in .bar, #splash.in .head,
-  #splash.hit .bar, #splash.hit .shock, #splash.wait .tap { animation: none; }
-  #splash.hit svg { animation: spGlow .6s ease; }
+  #splash.hit .bar, #splash.hit .shock, .startbtn .halo { animation: none; }
+  #splash.tapped .startbtn { animation: spFadeOut .2s ease both; }
+  #splash.hit .wm svg { animation: spGlow .6s ease; }
   #splash.go .wm { animation: spFadeOut .25s ease both; }
   #splash.go { transition: opacity .25s ease; }
 }

@@ -13,6 +13,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ ...devices['iPhone 13'] });
   const p = await ctx.newPage();
+  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(URL); await sleep(2000);
@@ -238,6 +239,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   {
     const c2 = await b.newContext({ ...devices['iPhone 13'] });
     const q = await c2.newPage();
+    await q.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
     q.on('pageerror', (e) => errs.push(e.message));
     await q.goto(URL); await sleep(1800);
     await q.tap('[data-bank=dj]'); await q.tap('#fxRec'); await sleep(1500);

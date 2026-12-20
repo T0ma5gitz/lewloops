@@ -15,6 +15,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   for (const dev of ['iPhone 13', 'iPhone SE', 'iPhone 15 Pro Max']) {
     const ctx = await b.newContext({ ...devices[dev] });
     const p = await ctx.newPage();
+    await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
     p.on('pageerror', (e) => errs.push(dev + ': ' + e.message));
     await p.goto(URL); await sleep(1800);
     const L = (fn, arg) => p.evaluate(fn, arg);
@@ -52,6 +53,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   // every pad of every sound type renders, plays, and goes into an export
   const ctx = await b.newContext({ ...devices['iPhone 13'] });
   const p = await ctx.newPage();
+  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(URL); await sleep(1800);
   const res = await p.evaluate(async () => {

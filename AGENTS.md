@@ -24,7 +24,7 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `js/engine.js`: AudioContext, look-ahead scheduler on the audio clock, per-layer gains, limiter, and the DJ effects worklet between master gain and limiter.
 - `js/fxdsp.js`: the DJ effects DSP (filter, echo, space, jet, lo-fi, scratch) and its automation driver. The **same file** runs live as an AudioWorklet (`addModule`, guarded `registerProcessor` at the end) and offline in the WAV export (`renderFx`). No imports and no DOM in it.
 - `js/dj.js`: the DJ tab UI: faders, scratch platter, Rec FX.
-- `js/intro.js`: the launch sounds ("dumm" and "swoosh"), synthesised into buffers.
+- `js/intro.js`: the start-sequence sounds, synthesised into buffers.
 - `js/timeline.js`: canvas timeline: tap to select (cycles through stacked blocks), drag to move, zoom, lit playhead.
 - `js/recorder.js`: microphone capture to raw PCM, file import, trim helpers.
 - `js/store.js`: IndexedDB persistence (projects + samples).
@@ -82,16 +82,20 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `loop` export is one seamless pass of the current pattern (tails wrap). `song` export is the chain once, with tails.
 - Keep project JSON backwards compatible (`migrate()` in main.js). People's saved beats must keep loading.
 - Audio must start from a user gesture (iOS). The mic is only requested after the "Start recording" tap.
-- Splash plays once per session (sessionStorage), respects `prefers-reduced-motion`. v5.1 (the user's request): the
-  logo animates in (blur-up, rings draw, EQ bars pop), lands with a synthesised "dumm" (glow, shockwave, bars bounce),
-  then flies in with a "swoosh" (`js/intro.js`, played straight into the limiter, never through the DJ effects).
-  Browsers that block sound until a tap (every iPhone) get a silent intro and "Tap to start"; that tap plays both
-  sounds and also unlocks audio for the pads. Where sound is allowed it runs on its own. Tests tap `#splash.wait`.
+- **Start sequence (v5.2, the user's design).** Once per session (sessionStorage) the app opens on a screen with only
+  a blue "Tap to start" button, centred in the bottom half for the thumb (no logo on it). The tap plays a small pop
+  (and unlocks iOS audio for the pads), the button bursts away, then the logo is revealed with a sound for each part:
+  rise (wordmark), two zips (the loops drawing), five rising blips (EQ bars), a tick (arrowhead), the deep "dumm"
+  with a ripple (glow and shockwave), and a swoosh flying into the app. Sounds are synthesised in `js/intro.js`,
+  pre-rendered while the button shows, scheduled on the audio clock against the CSS timeline (cue times in
+  main.js must match the delays in app.css), and played straight into the limiter. Reduced motion: fades, fewer
+  cues. Feature tests skip it by setting `lewloops.splash`; `tests/splash.js` covers it.
 - Buildless: plain ES modules, no bundler. Keep it that way.
 
 ## Test locally
 ```
 npx http-server -p 8080 -c-1 .
+NODE_PATH=$(npm root -g) node tests/splash.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v5.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v4.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v3.js http://localhost:8080/
