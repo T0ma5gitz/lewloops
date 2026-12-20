@@ -111,6 +111,69 @@ app.engine = engine;
   $('startBtn').addEventListener('click', start);
   sp.addEventListener('click', start); // a tap anywhere on the start screen counts
 })();
+
+// ---------------------------------------------------------------- profile picture Easter egg
+// Tap Lewis's picture: it flies to a big version in the middle with a bloop and a sparkle. Tap anywhere
+// else (or Escape) and it flies back into the header. Tapping the big picture gives it a squish.
+(function avatarEgg() {
+  const small = document.querySelector('.top .avatar');
+  if (!small) return;
+  const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const sound = (name, g) => { const c = engine.init(); playIntro(c, engine.limiter, name, g); };
+  const BIG = new Image(); // the sharp version, fetched once the app is idle
+  setTimeout(() => { BIG.src = 'icons/avatar-lg.webp'; }, 2500);
+  let open = null;
+  const show = () => {
+    if (open) return;
+    const r = small.getBoundingClientRect();
+    const size = Math.min(innerWidth * 0.78, innerHeight * 0.5, 380);
+    const back = document.createElement('div'); back.className = 'eggback';
+    const img = document.createElement('img');
+    img.className = 'eggpic'; img.alt = 'Lewis'; img.draggable = false;
+    img.src = BIG.complete && BIG.naturalWidth ? BIG.src : small.src;
+    if (img.src === small.src) BIG.onload = () => { if (open) img.src = BIG.src; };
+    if (!BIG.src) BIG.src = 'icons/avatar-lg.webp';
+    img.style.width = img.style.height = size + 'px';
+    back.append(img); document.body.append(back);
+    // FLIP: start exactly over the header picture, end centred and big
+    const cx = innerWidth / 2, cy = innerHeight / 2;
+    const from = `translate(${r.left + r.width / 2 - cx}px, ${r.top + r.height / 2 - cy}px) scale(${r.width / size})`;
+    small.style.visibility = 'hidden';
+    open = { back, img, from };
+    sound('zoomIn', 0.6);
+    if (reduce()) { img.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: 'both' }); }
+    else img.animate([{ transform: from }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.2,1.35,.4,1)', fill: 'both' });
+    back.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, fill: 'both' });
+    back.addEventListener('click', (e) => { if (e.target === img) squish(); else hide(); });
+  };
+  const squish = () => {
+    if (!open || open.closing) return;
+    sound('boing', 0.5);
+    if (!reduce()) open.img.animate([{ transform: 'none' }, { transform: 'scale(.88, .84)' }, { transform: 'scale(1.06, 1.08)' }, { transform: 'scale(.98)' }, { transform: 'none' }],
+      { duration: 480, easing: 'ease-out', composite: 'replace' });
+  };
+  const hide = () => {
+    if (!open || open.closing) return;
+    const o = open; o.closing = true;
+    // recompute where the header picture is now, in case the page moved
+    const r = small.getBoundingClientRect();
+    const cx = innerWidth / 2, cy = innerHeight / 2, w = parseFloat(o.img.style.width);
+    const to = `translate(${r.left + r.width / 2 - cx}px, ${r.top + r.height / 2 - cy}px) scale(${r.width / w})`;
+    sound('zoomOut', 0.55);
+    const dur = reduce() ? 180 : 380;
+    o.img.getAnimations().forEach((a) => a.cancel());
+    const a = reduce() ? o.img.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur, fill: 'both' })
+      : o.img.animate([{ transform: 'none' }, { transform: to }], { duration: dur, easing: 'cubic-bezier(.55,0,.75,.2)', fill: 'both' });
+    o.back.animate([{ opacity: 1 }, { opacity: 0 }], { duration: dur, fill: 'both' });
+    a.onfinish = () => {
+      o.back.remove(); small.style.visibility = ''; open = null;
+      if (!reduce()) small.animate([{ transform: 'scale(1.12)' }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,1.6,.4,1)' });
+    };
+  };
+  small.addEventListener('click', show);
+  addEventListener('keydown', (e) => { if (e.key === 'Escape' && open) hide(); });
+  addEventListener('resize', () => { if (open && !open.closing) hide(); });
+})();
 engine.onTrigger = (sound, t) => { app.lit.set(sound, t); };
 engine.onEnd = () => { if (app.take?.kind === 'layer') finishLayer(); if (app.fxRec) dj.finishRec(); syncTransport(); };
 engine.onFxMessage = (m) => {
@@ -685,7 +748,7 @@ async function openMenu() {
     <p><b>Sounds.</b> Each tab has a row of sound types: drum kits (808, rock, percussion, 8-bit, cyber), basses, instruments (organ, choir, brass, flute, rock guitar, synth and more) and FX packs (cyber, spooky, weather). Swipe the row for more.</p>
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.3</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.4</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };

@@ -4,6 +4,10 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v5.4
+- Easter egg: tap Lewis's picture and it zooms to the middle with a sparkly bloop. Tap it for a boing; tap
+  anywhere else and it flies back.
+
 ## New in v5.3
 - Lewis's picture sits top and centre. The track name moved under the logo, and the Saved pill and menu button
   are bigger and easier to tap.

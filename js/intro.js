@@ -162,7 +162,54 @@ function swoosh(sr) {
   const s = stereo(x, sr, (t) => -0.7 + 1.4 * Math.min(1, t / dur * 1.2)); peakTo(s, 0.8); return s;
 }
 
+// ---- the profile-picture Easter egg ----
+// zoomIn: a bouncy "bloop" sliding up, a soft air lift and a G-major sparkle arpeggio
+function zoomIn(sr) {
+  const d = 0.75, nz = rand(41); let ph = 0;
+  const air = svf(make(sr, d, () => nz()), sr, (t) => 600 * Math.pow(8, Math.min(1, t / 0.3)), 1.2);
+  const spark = [[0.13, 783.99, -0.5], [0.19, 987.77, 0], [0.25, 1174.66, 0.5], [0.31, 1567.98, 0.2]];
+  const n = Math.round(sr * d), L = new Float32Array(n), R = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr;
+    ph += TAU * (300 * Math.pow(3.2, Math.min(1, t / 0.16))) / sr;
+    const bloop = Math.sin(ph) * (1 - Math.exp(-t * 300)) * Math.exp(-t * 9) * 0.9;
+    const lift = air[i] * Math.sin(Math.PI * Math.min(1, t / 0.32)) ** 2 * 0.5;
+    let l = bloop + lift, r = bloop + lift;
+    for (const [at, f, pan] of spark) {
+      if (t < at) continue;
+      const u = t - at, v = (Math.sin(TAU * f * u) + 0.25 * Math.sin(TAU * 2 * f * u)) * Math.exp(-u * 9) * (1 - Math.exp(-u * 800)) * 0.32;
+      l += v * (1 - pan) * 0.7; r += v * (1 + pan) * 0.7;
+    }
+    L[i] = l; R[i] = r;
+  }
+  peakTo([L, R], 0.7);
+  return [L, R];
+}
+
+// zoomOut: the bloop falling back down, landing with a soft thud
+function zoomOut(sr) {
+  let ph = 0;
+  const x = make(sr, 0.5, (t) => {
+    ph += TAU * (850 * Math.pow(0.3, Math.min(1, t / 0.2))) / sr;
+    const fall = Math.sin(ph) * (1 - Math.exp(-t * 300)) * Math.exp(-t * 10);
+    const tt = t - 0.2, thud = tt > 0 ? Math.sin(TAU * 120 * tt * (1 + 0.6 * Math.exp(-tt * 40))) * Math.exp(-tt * 22) * 0.8 : 0;
+    return fall * 0.8 + thud;
+  });
+  const s = stereo(x, sr); peakTo(s, 0.65); return s;
+}
+
+// boing: a rubbery wobble for squishing the big picture
+function boing(sr) {
+  let ph = 0;
+  const x = make(sr, 0.45, (t) => {
+    ph += TAU * (230 * (1 + 0.35 * Math.exp(-t * 7) * Math.sin(TAU * 16 * t)) * (1 + 0.4 * Math.exp(-t * 30))) / sr;
+    return (Math.sin(ph) + 0.3 * Math.sin(2 * ph)) * (1 - Math.exp(-t * 500)) * Math.exp(-t * 7);
+  });
+  const s = stereo(x, sr); peakTo(s, 0.6); return s;
+}
+
 export const RENDER = {
+  zoomIn, zoomOut, boing,
   tap, rise, dumm, ripple, swoosh, tick,
   zipA: (sr) => zip(sr, 0.55, 1, -0.6, 31),
   zipB: (sr) => zip(sr, 0.5, 1.26, 0.6, 37),

@@ -72,6 +72,10 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - **Header (v5.3, the user's design).** Three columns: the LewLoops logo with the track name under it (tap to
   rename) on the left, Lewis's round picture (`icons/avatar.png`) centred and purely decorative, and a larger Saved
   pill plus a bigger menu button on the right. The picture must stay exactly centred on every phone size.
+  Easter egg (v5.4, the user's request): tapping the picture flies it (FLIP animation) to a big version in the middle
+  (`icons/avatar-lg.webp`, fetched after start-up) over a blurred backdrop, with a "zoomIn" sound; tapping the big
+  picture squishes it ("boing"); tapping anywhere else or Escape flies it back ("zoomOut"). Sounds are in intro.js.
+  `tests/egg.js` covers it.
 - **Layout (v5).** Portrait only: the manifest says portrait, and a phone held sideways shows a "Turn your phone
   upright" overlay (iOS Safari can't lock orientation in the browser). The tabs row is anchored: the panel under it
   (`.bankpanel`: sound-type row + two pad rows, or the DJ tab) has a fixed height from `--instH` and `--padH`, so

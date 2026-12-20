@@ -145,7 +145,18 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .avatar {
   width: 64px; height: 64px; border-radius: 50%; display: block; object-fit: cover; background: #0e1116;
   box-shadow: 0 0 0 2px var(--acc), 0 0 0 5px rgba(53,150,255,.18), 0 4px 18px rgba(53,150,255,.35);
-  pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+/* Easter egg: tap the picture and it flies to the middle, big */
+.eggback {
+  position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; cursor: pointer;
+  background: radial-gradient(60% 45% at 50% 50%, rgba(53,150,255,.22), rgba(8,10,14,.78) 70%);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); -webkit-tap-highlight-color: transparent;
+}
+.eggpic {
+  display: block; border-radius: 50%; background: #0e1116; will-change: transform; cursor: pointer;
+  box-shadow: 0 0 0 4px var(--acc), 0 0 0 12px rgba(53,150,255,.18), 0 0 70px rgba(53,150,255,.55), 0 20px 50px rgba(0,0,0,.5);
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 /* right: bigger Saved pill and menu button */
 .topr { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
