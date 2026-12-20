@@ -4,6 +4,10 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v5.3
+- Lewis's picture sits top and centre. The track name moved under the logo, and the Saved pill and menu button
+  are bigger and easier to tap.
+
 ## New in v5.2
 - Start sequence: the app opens on a single pill-shaped "Tap to start" button (bottom half, easy for a thumb). The tap pops,
   then the logo builds with a sound for every part (rise, loop zips, bar blips, tick), lands with a deep "dumm" and

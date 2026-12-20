@@ -133,14 +133,34 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   padding: calc(var(--sat) + 4px) calc(var(--sar) + 10px) max(6px, calc(var(--sab) - 16px)) calc(var(--sal) + 10px);
   gap: 8px; max-width: 980px; margin: 0 auto;
 }
-.top { display: flex; align-items: center; gap: 8px; height: 44px; flex: none; }
+.top { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 10px; height: 68px; flex: none; }
+/* left: logo with the track name under it */
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .mark { width: 112px; color: var(--ink); flex: none; }
 .mark svg { display: block; width: 100%; height: auto; }
-.tname { display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: 12px; font-weight: 600; flex: 1; justify-content: flex-start; color: var(--ink); }
-.tname span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tname .i { color: var(--dim); }
-.saved { font-size: 13px; color: var(--dim); flex: none; }
+.tname { display: flex; align-items: center; gap: 5px; min-height: 30px; max-width: 100%; padding: 0 6px 0 1px; margin-left: -1px; border-radius: 10px; font-weight: 600; font-size: 15px; justify-content: flex-start; color: var(--ink); }
+.tname span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.tname .i { color: var(--dim); flex: none; }
+/* centre: Lewis's picture (just there, does nothing) */
+.avatar {
+  width: 64px; height: 64px; border-radius: 50%; display: block; object-fit: cover; background: #0e1116;
+  box-shadow: 0 0 0 2px var(--acc), 0 0 0 5px rgba(53,150,255,.18), 0 4px 18px rgba(53,150,255,.35);
+  pointer-events: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+/* right: bigger Saved pill and menu button */
+.topr { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.saved {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 12px; border-radius: 20px;
+  background: var(--panel); box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 14px; font-weight: 600; color: var(--dim); flex: none; white-space: nowrap;
+}
+.saved::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #3fcf8e; box-shadow: 0 0 6px rgba(63,207,142,.6); }
 .saved.busy { color: var(--acc-hi); }
+.saved.err { color: #ff8a96; }
+.saved.err::before { background: #ff4d5e; box-shadow: none; }
+.saved.busy::before { background: var(--acc); box-shadow: 0 0 6px rgba(53,150,255,.7); }
+.ib.menu { width: 52px; height: 52px; border-radius: 16px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+.ib.menu .i { width: 26px; height: 26px; }
 .ib { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: var(--ink); flex: none; }
 .ib:active { background: var(--panel2); }
 .ib:disabled { opacity: .35; }
@@ -414,11 +434,18 @@ audio { width: 100%; height: 44px; }
   .fnm { font-size: 11.5px; }
   .fval { font-size: 10px; }
   .mark { width: 92px; }
+  .top { gap: 6px; }
+  .avatar { width: 54px; height: 54px; }
+  .saved { height: 36px; padding: 0 9px; font-size: 13px; gap: 5px; }
+  .ib.menu { width: 46px; height: 46px; }
+  .tname { font-size: 14px; }
   .seg button { padding: 0 9px; }
 }
 @media (max-height: 760px) {
   #app { gap: 6px; }
-  .top { height: 40px; }
+  .top { height: 58px; }
+  .avatar { width: 54px; height: 54px; }
+  .tname { min-height: 26px; }
   .tbtn, .loopsw { height: 48px; }
   .tbtn span { display: none; }
   .tbtn.bpm span, .tbtn.take span { display: block; }
@@ -440,8 +467,14 @@ audio { width: 100%; height: 44px; }
   .djhint { display: none; }
   .pad canvas { display: none; }
 }
+@media (max-width: 370px) {
+  .avatar { width: 48px; height: 48px; }
+  .saved { padding: 0 8px; font-size: 12.5px; }
+}
 /* larger screens: a little more breathing room */
 @media (min-width: 760px) and (min-height: 761px) {
   :root { --padH: 88px; }
   .mark { width: 140px; }
+  .top { height: 80px; }
+  .avatar { width: 76px; height: 76px; }
 }

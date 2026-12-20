@@ -149,9 +149,9 @@ async function saveNow() {
   try {
     await store.saveProject(app.project);
     store.setPref('last', app.project.id);
-    $('saveDot').textContent = 'Saved'; $('saveDot').classList.remove('busy');
+    $('saveDot').textContent = 'Saved'; $('saveDot').classList.remove('busy', 'err');
   } catch (e) {
-    $('saveDot').textContent = 'Not saved'; console.error(e);
+    $('saveDot').textContent = 'Not saved'; $('saveDot').classList.remove('busy'); $('saveDot').classList.add('err'); console.error(e);
   }
 }
 function restore(json) {
@@ -685,7 +685,7 @@ async function openMenu() {
     <p><b>Sounds.</b> Each tab has a row of sound types: drum kits (808, rock, percussion, 8-bit, cyber), basses, instruments (organ, choir, brass, flute, rock guitar, synth and more) and FX packs (cyber, spooky, weather). Swipe the row for more.</p>
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.2</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.3</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };

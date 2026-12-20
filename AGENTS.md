@@ -69,6 +69,9 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
     clear), and are in the export.
   - Export runs the dry mix through `renderFx` (loop export runs two passes and keeps the second so tails wrap). With no
     recorded FX the export is exactly the old dry mix, both channels the same.
+- **Header (v5.3, the user's design).** Three columns: the LewLoops logo with the track name under it (tap to
+  rename) on the left, Lewis's round picture (`icons/avatar.png`) centred and purely decorative, and a larger Saved
+  pill plus a bigger menu button on the right. The picture must stay exactly centred on every phone size.
 - **Layout (v5).** Portrait only: the manifest says portrait, and a phone held sideways shows a "Turn your phone
   upright" overlay (iOS Safari can't lock orientation in the browser). The tabs row is anchored: the panel under it
   (`.bankpanel`: sound-type row + two pad rows, or the DJ tab) has a fixed height from `--instH` and `--padH`, so
