@@ -23,8 +23,7 @@ export class Engine {
     this.fx = null;              // AudioWorkletNode once loaded
     this.fxState = 'none';       // none | loading | ready | failed
     this.fxLive = { filter: 0, echo: 0, space: 0, jet: 0, lofi: 0, pitch: 0 };
-    this.fxTouch = new Set();
-    this.fxWriting = new Set();
+    this.fxTouch = new Set();     // sliders under a finger (only these are recorded by Rec FX)
     this.onFxMessage = null;
     this.trSig = '';
   }
@@ -70,15 +69,11 @@ export class Engine {
   fxPost(m) { this.fx?.port.postMessage(m); }
   fxSet(lane, v) { this.fxLive[lane] = v; this.fxPost({ type: 'set', lane, v }); }
   fxTouchLane(lane, on) {
-    if (on) { this.fxTouch.add(lane); if (this.fxRec) this.fxWriting.add(lane); } else this.fxTouch.delete(lane);
+    if (on) this.fxTouch.add(lane); else this.fxTouch.delete(lane);
     this.fxPost({ type: 'touch', lane, on });
   }
-  scratch(on, travel) { if (on && this.fxRec) this.fxWriting.add('scratch'); this.fxPost({ type: 'scr', on, travel }); }
-  setFxRec(on) {
-    this.fxRec = on;
-    this.fxWriting = new Set(on ? [...this.fxTouch] : []);
-    this.fxPost({ type: 'rec', on });
-  }
+  scratch(on, travel) { this.fxPost({ type: 'scr', on, travel }); }
+  setFxRec(on) { this.fxRec = on; this.fxPost({ type: 'rec', on }); }
   sendLanes() {
     if (!this.fx || !this.project) return;
     const lanes = {};
@@ -102,7 +97,7 @@ export class Engine {
   // Pitch is per hit (like a sampler): the recorded lane at that beat, or the live fader.
   rateFor(pat, beat) {
     let v = this.fxLive.pitch;
-    if (!this.fxTouch.has('pitch') && !this.fxWriting.has('pitch')) { const lv = laneAt(pat?.fx?.pitch, beat); if (lv != null) v = lv; }
+    if (!this.fxTouch.has('pitch')) { const lv = laneAt(pat?.fx?.pitch, beat); if (lv != null) v = lv; }
     return v ? Math.pow(2, v) : 1;
   }
 

@@ -34,7 +34,7 @@ const app = {
   project: null,
   samples: new Map(),
   bank: store.getPref('bank', 'drums'),
-  inst: store.getPref('inst', { bass: 'sub', keys: 'ep' }),
+  inst: { drums: 'kit', bass: 'sub', keys: 'ep', fx: 'silly', ...store.getPref('inst', {}) },
   brush: null,
   selected: null,
   take: null,  // a recording in progress: {kind:'first'|'layer', ...}
@@ -366,13 +366,16 @@ function renderBanks() {
   $('banks').innerHTML = BANKS.map((b) => `<button role="tab" data-bank="${b.id}" aria-selected="${b.id === app.bank}">${b.name}</button>`).join('')
     + `<button role="tab" class="djtab" data-bank="dj" aria-selected="${app.bank === 'dj'}">DJ</button>`;
   const isDj = app.bank === 'dj';
-  $('dj').hidden = !isDj; $('pads').hidden = isDj;
-  if (isDj) { $('insts').innerHTML = ''; dj.sync(); return; }
+  $('dj').hidden = !isDj; $('pads').hidden = isDj; $('insts').hidden = isDj;
+  if (isDj) { dj.sync(); return; }
   app.lastBank = app.bank;
   const bank = BANKS.find((b) => b.id === app.bank);
+  // one row of sound types on every tab, so the pads (and the tabs above) never move
   $('insts').innerHTML = bank.instruments
     ? bank.instruments.map((i) => `<button data-inst="${i.id}" aria-pressed="${app.inst[bank.id] === i.id}">${i.name}</button>`).join('')
-    : '';
+    : `<button data-tool="rec" class="tool">${icon('mic', 'i sm')}Record a sound</button><button data-tool="import" class="tool">${icon('upload', 'i sm')}Import</button>`;
+  const on = $('insts').querySelector('[aria-pressed=true]');
+  if (on) { const r = $('insts'), a = r.getBoundingClientRect(), b = on.getBoundingClientRect(); r.scrollLeft += (b.left + b.width / 2) - (a.left + a.width / 2); } else $('insts').scrollLeft = 0;
   renderPads();
 }
 function renderPads() {
@@ -380,24 +383,22 @@ function renderPads() {
   let html = '';
   let ids = [];
   if (app.bank === 'mine') {
-    html += `<button class="pad tool recme" data-tool="rec">${icon('mic')}<span class="nm">Record</span></button>`;
-    html += `<button class="pad tool" data-tool="import">${icon('upload')}<span class="nm">Import</span></button>`;
     ids = [...app.samples.values()].map((s) => 'mic:' + s.id);
-    if (!ids.length) html += `<div class="pad empty" style="grid-column: span 2"><span class="sub">Your recorded sounds appear here</span></div>`;
+    if (!ids.length) html += `<div class="pad empty" style="grid-column: span 4"><span class="sub">Your recorded sounds appear here. Tap Record a sound to make one.</span></div>`;
   } else ids = padsFor(app.bank, app.inst[app.bank]);
   const melodic = app.bank === 'bass' || app.bank === 'keys';
-  const instLabel = app.bank === 'bass' ? (app.inst.bass === 'rubber' ? 'Rubber bass' : 'Sub bass') : instName();
+  const instLabel = instName(app.bank);
   html += ids.map((id) => {
     const short = app.soundShort(id);
-    const nm = melodic ? short.split(' ').pop() : short;
+    const nm = melodic ? short.split(' ').pop() : app.soundName(id).replace(/\b(Tam|Wood|Heart)(bourine|block|beat)\b/g, '$1\u00AD$2');
     const sub = melodic ? instLabel : (app.bank === 'mine' ? fmtSec(app.duration(id)) : '');
     return `<button class="pad${id === app.brush ? ' brush' : ''}" data-sound="${esc(id)}" aria-label="${esc(app.soundName(id))}"><canvas width="120" height="40"></canvas><span class="nm">${esc(nm)}</span><span class="sub">${esc(sub)}</span></button>`;
   }).join('');
   grid.innerHTML = html;
-  grid.classList.toggle('scroll', app.bank === 'mine' && ids.length > 4);
+  grid.classList.toggle('scroll', ids.length > 8);
   grid.querySelectorAll('.pad[data-sound]').forEach((b) => drawPadWave(b.querySelector('canvas'), b.dataset.sound));
 }
-function instName() { return BANKS.find((b) => b.id === 'keys').instruments.find((i) => i.id === app.inst.keys)?.name || 'Keys'; }
+function instName(bank) { const b = BANKS.find((x) => x.id === bank); return b?.instruments?.find((i) => i.id === app.inst[bank])?.name || b?.name || ''; }
 function drawPadWave(cv, id) {
   const pk = app.peaks(id); if (!pk) return;
   const g = cv.getContext('2d'), w = cv.width, h = cv.height, n = pk.length, bw = w / n;
@@ -644,10 +645,11 @@ async function openMenu() {
     <h3>How it works</h3>
     <p><b>Make the first loop.</b> On an empty track, tap Record Loop. Your first pad hit is beat 1. Play two bars (1, 2, 3, 4 / 1, 2, 3, 4), then tap Close Loop on the next 1. That sets the loop length and the tempo, and it starts repeating straight away, exactly as you played it.</p>
     <p><b>Add layers.</b> Pick another sound, tap Add Layer and play along. You hear your new hits as you tap. Tap Finish Layer any time; they join in on the next pass. The loop keeps going.</p>
-    <p><b>DJ.</b> Open the DJ tab while the loop plays. Push the sliders for filter, echo, space, jet, lo-fi and pitch, and drag the record round to scratch. That's just for fun until you tap Rec FX: then your moves are recorded into the loop, play every time round and go into the WAV. Double-tap a slider to switch it off.</p>
+    <p><b>DJ.</b> Open the DJ tab while the loop plays. Hold and push the sliders for filter, echo, space, jet, lo-fi and pitch; let go and they spring back. Drag the record round to scratch. That's just for fun until you tap Rec FX: then whatever you do while holding a slider is recorded into the loop, plays every time round and goes into the WAV.</p>
+    <p><b>Sounds.</b> Each tab has a row of sound types: drum kits (808, rock, percussion, 8-bit, cyber), basses, instruments (organ, choir, brass, flute, rock guitar, synth and more) and FX packs (cyber, spooky, weather). Swipe the row for more.</p>
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v4.0</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.0</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };
@@ -1041,6 +1043,8 @@ function wire() {
     app.bank = b.dataset.bank; store.setPref('bank', app.bank); renderBanks();
   });
   $('insts').addEventListener('click', (e) => {
+    const tool = e.target.closest('[data-tool]');
+    if (tool) { if (tool.dataset.tool === 'rec') openRecorder(); else pickFile(); return; }
     const b = e.target.closest('[data-inst]'); if (!b) return;
     app.inst[app.bank] = b.dataset.inst; store.setPref('inst', app.inst); renderBanks();
   });
@@ -1117,6 +1121,7 @@ async function boot() {
   renderBanks(); refresh(true); syncHistory(); syncTake();
   requestAnimationFrame(uiLoop);
   store.persist();
+  try { screen.orientation?.lock?.('portrait').catch(() => {}); } catch {}
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

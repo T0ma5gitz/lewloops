@@ -16,7 +16,7 @@ const log = (...a) => console.log('•', ...a);
 
   // 1. Record a mic sample
   await p.tap('#banks [data-bank=mine]');
-  await p.tap('.pad[data-tool=rec]');
+  await p.tap('[data-tool=rec]');
   await p.tap('#rcStart');
   await p.waitForSelector('#rcStop');
   await p.waitForTimeout(1500);

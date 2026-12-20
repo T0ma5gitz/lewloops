@@ -4,6 +4,14 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v5 (gold master)
+- DJ sliders now visibly move under the finger, and spring back to off when let go. Rec FX records only what is held.
+- Portrait only: turning the phone sideways shows a "Turn your phone upright" screen.
+- The Drums/Bass/Keys/FX/Mine/DJ tabs stay put; the timeline gets the space that was at the bottom.
+- 30 sound types to explore: drum kits (808, Rock, Percussion, 8-bit, Cyber), basses (Acid, 8-bit, Wobble, Cyber,
+  Slap, Fuzz), keys (Organ, Choir, Brass, Flute, Rock guitar, 8-bit, Synth, Cyber, Marimba) and FX packs (Cyber,
+  Spooky, Weather). All synthesised in the app; no samples, no downloads.
+
 ## New in v4
 - Opens on a blank track, ready for Record Loop (the demo beat is in the menu).
 - Making a pattern longer repeats what's there: 1 bar becomes 2 bars of the same, and so on.

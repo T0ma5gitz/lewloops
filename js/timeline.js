@@ -317,7 +317,14 @@ export class Timeline {
       const tk = this.app.take;
       const msg = tk ? (tk.kind === 'layer' ? 'Play along: new hits show as outlines' : 'Recording your first loop…')
         : rows.length ? 'Tap Add Layer to record more sounds' : 'Tap Record Loop, then play your beat on the pads';
-      g.fillText(msg, HEAD + 14, ay + ADD / 2);
+      const room = W - HEAD - 24;
+      if (g.measureText(msg).width <= room) g.fillText(msg, HEAD + 14, ay + ADD / 2);
+      else {
+        // narrow phones: wrap onto two lines
+        const words = msg.split(' '); let a = '';
+        while (words.length && g.measureText((a + ' ' + words[0]).trim()).width <= room) a = (a + ' ' + words.shift()).trim();
+        g.fillText(a, HEAD + 14, ay + ADD / 2 - 9); g.fillText(words.join(' '), HEAD + 14, ay + ADD / 2 + 9);
+      }
     }
 
     // playhead (illuminated)

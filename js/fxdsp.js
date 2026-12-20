@@ -191,7 +191,7 @@ export class FxDriver {
     this.live = { filter: 0, echo: 0, space: 0, jet: 0, lofi: 0, pitch: 0 };
     this.touch = {};
     this.rec = false;
-    this.writing = new Set();
+    this.wrote = new Set();                // lanes written during this Rec FX take
     this.dirty = new Map();
     this.scr = { on: false, travel: 0 };
     this.scrOn = false; this.anchor = 0; this.travel0 = 0; this.offS = 0;
@@ -208,12 +208,13 @@ export class FxDriver {
     const pl = loc ? this.lanes[loc.id] : null;
     const ctl = this.ctl;
     for (const lane of ['filter', 'echo', 'space', 'jet', 'lofi', 'pitch']) {
-      const own = this.touch[lane] || this.writing.has(lane);
+      // a slider under a finger wins; otherwise any recording; otherwise the (sprung-back) slider
+      const own = this.touch[lane];
       let v = this.live[lane];
       if (!own && pl) { const lv = laneAt(pl[lane], loc.beat); if (lv != null) v = lv; }
       if (lane !== 'pitch') ctl[lane] = v;
       this.now[lane] = v;
-      if (this.rec && loc && this.writing.has(lane)) this.write(loc, lane, v, n, bpm);
+      if (this.rec && loc && own) { this.write(loc, lane, v, n, bpm); this.wrote.add(lane); }
     }
     // scratch: offset (seconds behind "now") from the platter, or from the recording
     let off = null;
@@ -224,10 +225,10 @@ export class FxDriver {
       off = this.offS;
     } else {
       this.scrOn = false;
-      if (pl && !this.writing.has('scratch')) { const lv = laneAt(pl.scratch, loc.beat); if (lv != null) off = Math.min(SCRATCH_MAX, lv * beatSec); }
+      if (pl) { const lv = laneAt(pl.scratch, loc.beat); if (lv != null) off = Math.min(SCRATCH_MAX, lv * beatSec); }
     }
     this.now.scratch = off == null ? null : off / beatSec;
-    if (this.rec && loc && this.writing.has('scratch')) this.write(loc, 'scratch', off == null ? null : off / beatSec, n, bpm);
+    if (this.rec && loc && this.scr.on) { this.write(loc, 'scratch', off / beatSec, n, bpm); this.wrote.add('scratch'); }
     const o1 = off == null ? null : off * sr;
     const o0 = off == null ? null : (this.prevOff != null ? this.prevOff : o1);
     this.prevOff = o1;
@@ -292,11 +293,11 @@ if (typeof registerProcessor === 'function' && typeof AudioWorkletProcessor === 
         if (m.type === 'tr') d.tr = m.tr;
         else if (m.type === 'lanes') d.lanes = m.lanes;
         else if (m.type === 'set') d.live[m.lane] = m.v;
-        else if (m.type === 'touch') { d.touch[m.lane] = m.on; if (m.on && d.rec) d.writing.add(m.lane); }
-        else if (m.type === 'scr') { d.scr.on = m.on; d.scr.travel = m.travel; if (m.on && d.rec) d.writing.add('scratch'); }
+        else if (m.type === 'touch') d.touch[m.lane] = m.on;
+        else if (m.type === 'scr') { d.scr.on = m.on; d.scr.travel = m.travel; }
         else if (m.type === 'rec') {
-          if (m.on) { d.rec = true; d.writing.clear(); for (const k in d.touch) if (d.touch[k]) d.writing.add(k); if (d.scr.on) d.writing.add('scratch'); }
-          else { d.rec = false; const w = [...d.writing]; d.writing.clear(); this.port.postMessage({ type: 'wrote', list: d.takeDirty() }); this.port.postMessage({ type: 'recDone', lanes: w }); }
+          if (m.on) { d.rec = true; d.wrote.clear(); }
+          else { d.rec = false; const w = [...d.wrote]; d.wrote.clear(); this.port.postMessage({ type: 'wrote', list: d.takeDirty() }); this.port.postMessage({ type: 'recDone', lanes: w }); }
         }
       };
     }

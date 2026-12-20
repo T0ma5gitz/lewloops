@@ -32,7 +32,6 @@ export class DJ {
     for (const [id, el] of this.faders) this.bindFader(id, el);
     this.bindPlatter(this.el.querySelector('#platter'));
     this.el.querySelector('#fxRec').onclick = () => (this.app.fxRec ? this.finishRec() : this.startRec());
-    this.el.querySelector('#fxReset').onclick = () => { for (const f of FADERS) this.setLive(f.id, 0); this.api.toast('All effects off'); };
     this.el.querySelector('#fxClear').onclick = () => this.api.openFxSheet();
   }
 
@@ -43,10 +42,12 @@ export class DJ {
     if (f.step) v = Math.round(v / f.step) * f.step;
     this.engine.fxSet(id, v);
   }
+  // Hold a slider to use it; let go and it springs back to off (centre for Filter and Pitch).
+  // It stays "held" while it springs back, so a recording catches the return too.
   bindFader(id, el) {
     const f = FADERS.find((x) => x.id === id);
     const trk = el.querySelector('.ftrk');
-    let pid = null, lastDown = 0;
+    let pid = null, spring = 0;
     const valueAt = (e) => {
       const r = trk.getBoundingClientRect(), pad = 14;
       let u = 1 - (e.clientY - r.top - pad) / Math.max(1, r.height - 2 * pad);
@@ -56,28 +57,32 @@ export class DJ {
       if (!f.bi && v < 0.03) v = 0;
       return v;
     };
+    const springBack = () => {
+      const from = this.engine.fxLive[id], t0 = performance.now(), dur = 160;
+      const step = (now) => {
+        if (pid != null) return;                                  // grabbed again
+        const k = Math.min(1, (now - t0) / dur), e = 1 - (1 - k) * (1 - k) * (1 - k);
+        this.setLive(id, from * (1 - e));
+        if (k < 1) spring = requestAnimationFrame(step);
+        else { this.setLive(id, 0); el.classList.remove('on'); this.engine.fxTouchLane(id, false); }
+      };
+      spring = requestAnimationFrame(step);
+    };
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       this.app.unlock();
+      cancelAnimationFrame(spring);
       pid = e.pointerId;
       try { el.setPointerCapture(pid); } catch {}
-      const now = performance.now();
-      if (now - lastDown < 320) { this.setLive(id, 0); lastDown = 0; this.engine.fxTouchLane(id, true); return; }  // double-tap: off
-      lastDown = now;
       this.engine.fxTouchLane(id, true);
       this.setLive(id, valueAt(e));
       el.classList.add('on');
     });
     el.addEventListener('pointermove', (e) => { if (e.pointerId === pid) this.setLive(id, valueAt(e)); });
-    const up = (e) => { if (e.pointerId !== pid) return; pid = null; el.classList.remove('on'); this.engine.fxTouchLane(id, false); };
+    const up = (e) => { if (e.pointerId !== pid) return; pid = null; springBack(); };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);
-    el.addEventListener('keydown', (e) => {
-      const d = { ArrowUp: 0.05, ArrowRight: 0.05, ArrowDown: -0.05, ArrowLeft: -0.05 }[e.key];
-      if (d == null) return;
-      e.preventDefault(); this.app.unlock();
-      this.setLive(id, this.engine.fxLive[id] + (f.step ? Math.sign(d) * f.step : d));
-    });
+    el.addEventListener('lostpointercapture', (e) => { if (e.pointerId === pid) up(e); });
   }
 
   // ----- platter -----
@@ -129,7 +134,7 @@ export class DJ {
     this.app.fxRec = true;
     eng.setFxRec(true);
     this.sync();
-    this.api.toast('Recording FX: move the sliders or scratch. Tap Rec FX again to finish');
+    this.api.toast('Recording FX: hold the sliders or scratch. Tap Finish FX when done');
   }
   finishRec() {
     if (!this.app.fxRec || this.app.fxFinishing) return;
@@ -157,9 +162,7 @@ export class DJ {
     clearTimeout(this.recT);
     const app = this.app;
     app.fxRec = false; app.fxFinishing = false;
-    // recorded faders now replay the recording, so their live value goes back to off
-    for (const l of lanes) if (l !== 'scratch') this.engine.fxSet(l, 0);
-    if (!lanes.length) { app.undo.pop(); this.api.syncHistory(); this.api.toast('Nothing recorded: move a slider while Rec FX is on'); }
+    if (!lanes.length) { app.undo.pop(); this.api.syncHistory(); this.api.toast('Nothing recorded: hold a slider while Rec FX is on'); }
     else {
       app.commit('FX recorded');
       const names = lanes.map((l) => (l === 'scratch' ? 'Scratch' : FADERS.find((f) => f.id === l).name));
@@ -173,7 +176,7 @@ export class DJ {
   // What each fader shows: your finger, or the recording playing back, or where you left it.
   shown(id) {
     const eng = this.engine, live = eng.fxLive[id];
-    if (eng.fxTouch.has(id) || eng.fxWriting.has(id)) return { v: live, auto: false };
+    if (eng.fxTouch.has(id)) return { v: live, auto: false };
     const pos = eng.position();
     if (pos && !pos.ended) { const lv = laneAt(pos.pat.fx?.[id], pos.beat); if (lv != null) return { v: lv, auto: true }; }
     return { v: live, auto: false };

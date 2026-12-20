@@ -127,13 +127,14 @@
 
   <section class="pads" aria-label="Sound pads">
     <nav id="banks" class="banks" role="tablist"></nav>
+    <div class="bankpanel">
     <div id="insts" class="insts"></div>
     <div id="pads" class="padgrid"></div>
     <div id="dj" class="dj" hidden>
       <div class="djbar">
         <button id="fxRec" class="pill fxrec" aria-pressed="false"><span class="dot"></span><span>Rec FX</span></button>
-        <button id="fxReset" class="pill">All off</button>
         <button id="fxClear" class="pill" hidden><svg class="i sm"><use href="#i-trash"/></svg><span>FX moves</span></button>
+        <span id="djHint" class="djhint">Hold a slider. Let go and it springs back.</span>
         <span id="djNote" class="djnote" hidden>Effects need a newer iOS. Pitch still works.</span>
       </div>
       <div class="djmain">
@@ -144,9 +145,11 @@
         </div>
       </div>
     </div>
+    </div>
   </section>
 </main>
 
+<div id="rotate" class="rotate" aria-live="polite"><svg class="i" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg><b>Turn your phone upright</b><span>LewLoops works in portrait.</span></div>
 <div id="scrim" class="scrim" hidden></div>
 <div id="sheet" class="sheet" role="dialog" aria-modal="true" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>

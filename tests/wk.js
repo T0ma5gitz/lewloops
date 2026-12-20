@@ -82,18 +82,21 @@ const log = (...a) => console.log('•', ...a);
     await click('[data-bank=dj]'); await click('#playBtn'); await new Promise((r) => setTimeout(r, 1200));
     log('effects engine in WebKit:', await exec('return window.lewloops.engine.fxState'));
     const rect = (sel) => exec(`const r=document.querySelector('${sel}').getBoundingClientRect(); return {x:Math.round(r.left), y:Math.round(r.top), w:Math.round(r.width), h:Math.round(r.height)}`);
-    const drag = async (pts, holdMs = 0) => {
+    const drag = async (pts, holdMs = 0, keep = false) => {
       const acts = [{ type: 'pointerMove', duration: 0, x: pts[0][0], y: pts[0][1], origin: 'viewport' }, { type: 'pointerDown', button: 0 }];
       for (const [x, y] of pts.slice(1)) acts.push({ type: 'pointerMove', duration: 30, x, y, origin: 'viewport' });
       if (holdMs) acts.push({ type: 'pause', duration: holdMs });
-      acts.push({ type: 'pointerUp', button: 0 });
+      if (!keep) acts.push({ type: 'pointerUp', button: 0 });
       await req('POST', S + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'mouse' }, actions: acts }] });
-      await req('DELETE', S + '/actions');
+      if (!keep) await req('DELETE', S + '/actions');
     };
     const f = await rect('.fader[data-fx=filter] .ftrk');
-    await drag([[f.x + f.w / 2, f.y + f.h / 2], [f.x + f.w / 2, f.y + f.h - 8]]);
-    log('filter slider dragged down:', await exec('return window.lewloops.engine.fxLive.filter.toFixed(2)+" "+document.querySelector(".fader[data-fx=filter] .fval").textContent'));
-    await click('#fxReset');
+    await drag([[f.x + f.w / 2, f.y + f.h / 2], [f.x + f.w / 2, f.y + f.h - 8]], 300, true);
+    log('filter slider held down:', await exec('return window.lewloops.engine.fxLive.filter.toFixed(2)+" "+document.querySelector(".fader[data-fx=filter] .fval").textContent+" thumb --u "+getComputedStyle(document.querySelector(".fader[data-fx=filter]")).getPropertyValue("--u")'));
+    await req('POST', S + '/actions', { actions: [{ type: 'pointer', id: 'finger', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerUp', button: 0 }] }] });
+    await req('DELETE', S + '/actions');
+    await new Promise((r) => setTimeout(r, 500));
+    log('filter after release (springs back):', await exec('return window.lewloops.engine.fxLive.filter.toFixed(2)+" touched "+window.lewloops.engine.fxTouch.has("filter")'));
     await click('#fxRec');
     const e = await rect('.fader[data-fx=echo] .ftrk');
     await drag([[e.x + e.w / 2, e.y + 12], [e.x + e.w / 2, e.y + 14]], 900);

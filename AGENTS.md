@@ -15,6 +15,11 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `index.html`: shell, inline SVG icon sprite, inlined wordmark (splash + header).
 - `css/app.css`: all styling. Family look: charcoal `#121418`, one accent, electric blue `#3596FF`.
 - `js/synth.js`: the built-in sound kit. Every sound is synthesised by this code (original, no third-party samples).
+  Banks have sound types (`BANKS[].instruments`): Drums (Kit, 808, Rock, Percussion, 8-bit, Cyber), Bass (Sub, Rubber,
+  Acid, 8-bit, Wobble, Cyber, Slap, Fuzz), Keys (E-piano, Pluck, Bells, Organ, Choir, Brass, Flute, Guitar, 8-bit,
+  Synth, Cyber, Marimba), FX (Silly, Cyber, Spooky, Weather). Sound ids are stable and saved in projects
+  (`dr.<kit>.<k>`, `bs.<type>.<midi>`, `ky.<type>.<midi>`, `fx.<pack>.<k>`; the original v1 ids stay as they were).
+  Never rename an id; add new ones.
 - `js/song.js`: project model, arrangement maths, WAV mixdown (`renderMix`) and encoder (`encodeWav`), demo beat.
 - `js/engine.js`: AudioContext, look-ahead scheduler on the audio clock, per-layer gains, limiter, and the DJ effects worklet between master gain and limiter.
 - `js/fxdsp.js`: the DJ effects DSP (filter, echo, space, jet, lo-fi, scratch) and its automation driver. The **same file** runs live as an AudioWorklet (`addModule`, guarded `registerProcessor` at the end) and offline in the WAV export (`renderFx`). No imports and no DOM in it.
@@ -25,7 +30,9 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `js/main.js`: UI wiring: pads, transport, patterns/song chain, sheets, export, recorder UI.
 - `sw.js`: offline cache, network-first. **Bump `CACHE` on every deploy.**
 - `tools/`: `icon_from_art.py` builds the app icons from the supplied artwork in `icons/source/` (made opaque and full-bleed). Other scripts regenerate the wordmark (Outfit font, SIL OFL, see `fonts/OFL.txt`).
-- `tests/`: `v4.js` covers blank first open, bars repeating, closing sheets and the DJ tab (live filter heard through the worklet, Rec FX, scratch, pitch, stereo export); `v3.js` covers the main flow (first loop sets the tempo, Add/Finish Layer); `timeline.js` covers select-only timeline taps. Playwright (Chromium, mobile emulation) and WebKitGTK WebDriver scripts. Run against a local server.
+- `tests/`: `v5.js` covers the fixed bank panel (tabs and timeline never move between tabs or sound types, on three
+  phone sizes), the small bottom gap, the portrait-only overlay, every built-in pad making sound, and export with the new
+  sounds; `v4.js` covers blank first open, bars repeating, closing sheets and the DJ tab (live filter heard through the worklet, Rec FX, scratch, pitch, stereo export); `v3.js` covers the main flow (first loop sets the tempo, Add/Finish Layer); `timeline.js` covers select-only timeline taps. Playwright (Chromium, mobile emulation) and WebKitGTK WebDriver scripts. Run against a local server.
 
 ## Rules worth keeping
 - **Main recording flow (v3, the user's design), like a hardware looper.** One button changes with the moment:
@@ -48,15 +55,24 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - **DJ tab (v4, the user's request).** Faders: Filter (down low-pass, up high-pass, centre off), Echo (tempo-synced
   ping-pong), Space (room), Jet (flanger), Lo-fi (bit/sample-rate crush), Pitch (±12 semitones, per hit like a sampler,
   so timing never changes). A platter scratches the last few seconds of audio (held still = silent; release = back in
-  time). Faders stay where they're left; double-tap or All off sets them to off.
+  time).
+  - **Sliders spring back (v5, the user's request).** A slider only does something while it's held: the handle jumps to
+    the finger and follows it; on release it springs back to off (Filter and Pitch to the middle, the rest to the
+    bottom) in about 0.16 s. There is no "All off" button and no double-tap. The handle position comes from `--u` on
+    the `.fader` element; never set `--u` on a child (that was the v4 "sliders don't move" bug).
   - Live moves are for playing only: they are **not saved and not exported**.
   - *Rec FX* records the moves into the current pattern as automation lanes (`pattern.fx[lane]`, 48 steps per beat,
-    `null` = nothing recorded). A lane is written from the moment its fader is touched until Rec FX is tapped again
-    (or Stop). The worklet writes exactly what was heard and sends it back; main merges it, then commits (one Undo step).
+    `null` = nothing recorded). A lane is written **only while its slider is held** (and the scratch lane only
+    while the platter is held); Rec FX on with nothing held records nothing (and says so). The worklet writes exactly what was heard and sends it back; main merges it, then commits (one Undo step).
     Recorded lanes replay every pass (the fader moves on its own), show as an "FX moves" row on the timeline (tap to
     clear), and are in the export.
   - Export runs the dry mix through `renderFx` (loop export runs two passes and keeps the second so tails wrap). With no
     recorded FX the export is exactly the old dry mix, both channels the same.
+- **Layout (v5).** Portrait only: the manifest says portrait, and a phone held sideways shows a "Turn your phone
+  upright" overlay (iOS Safari can't lock orientation in the browser). The tabs row is anchored: the panel under it
+  (`.bankpanel`: sound-type row + two pad rows, or the DJ tab) has a fixed height from `--instH` and `--padH`, so
+  switching tabs or sound types never moves anything. More than 8 pads scroll inside the panel. The bottom padding is
+  small so the timeline gets the space.
 - Tapping the timeline only selects blocks (then nudge/copy/delete, or drag); it must never add sounds.
 - The edit bar floats over the timeline: selecting must never shift the layout under the finger.
 - Event times are stored in **beats as floats**. Never force them onto a grid; Snap is optional and off by default.
@@ -71,6 +87,7 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 ## Test locally
 ```
 npx http-server -p 8080 -c-1 .
+NODE_PATH=$(npm root -g) node tests/v5.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v4.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v3.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/timeline.js http://localhost:8080/

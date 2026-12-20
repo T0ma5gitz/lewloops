@@ -15,7 +15,7 @@ const log = (...a) => console.log('•', ...a);
   });
   await p.goto(URL); await p.waitForTimeout(1800);
   await p.tap('#banks [data-bank=mine]');
-  await p.tap('.pad[data-tool=rec]');
+  await p.tap('[data-tool=rec]');
   await p.tap('#rcStart');
   await p.waitForSelector('.warn');
   log('denied message:', (await p.textContent('.warn')).slice(0, 80) + '…', '| import visible:', await p.isVisible('#rcImport'));
