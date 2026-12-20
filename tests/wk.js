@@ -20,7 +20,17 @@ const log = (...a) => console.log('•', ...a);
     await req('POST', S + '/url', { url: URL });
     await new Promise((r) => setTimeout(r, 400));
     await shot('wk-splash.png');
-    await new Promise((r) => setTimeout(r, 2200));
+    await new Promise((r) => setTimeout(r, 1200));
+    const spState = await exec('const s=document.getElementById("splash"); return s ? s.className : "gone"');
+    log('splash after 1.6 s (wait = Tap to start, audio blocked):', spState);
+    if (/wait/.test(spState)) {
+      await shot('wk-splash-wait.png');
+      await req('POST', S + '/actions', { actions: [{ type: 'pointer', id: 'f0', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', duration: 0, x: 195, y: 420, origin: 'viewport' }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }] });
+      await req('DELETE', S + '/actions');
+      await new Promise((r) => setTimeout(r, 150));
+      log('after tap: splash', await exec('const s=document.getElementById("splash"); return s ? s.className : "gone"'), '| audio', await exec('return window.lewloops.engine.ctx.state'));
+    }
+    await new Promise((r) => setTimeout(r, 1600));
     log('UA:', await exec('return navigator.userAgent.slice(0,60)'));
     log('module booted:', await exec('return !!window.lewloops && !!window.lewloops.app.project && window.lewloops.app.project.name'));
     log('splash gone:', await exec('return !document.getElementById("splash")'));

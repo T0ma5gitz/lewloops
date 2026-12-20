@@ -7,6 +7,7 @@ import {
 import { RES, hasFx, hasLane, LANES } from './fxdsp.js';
 import { DJ, FADERS } from './dj.js';
 import { Engine } from './engine.js';
+import { playIntro } from './intro.js';
 import { Timeline } from './timeline.js';
 import { MicRecorder, decodeFile, autoTrim, finishClip, MAX_SECONDS } from './recorder.js';
 import * as store from './store.js';
@@ -15,19 +16,6 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (n, cls = 'i') => `<svg class="${cls}"><use href="#i-${n}"/></svg>`;
 const fmtSec = (s) => s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-
-// ---------------------------------------------------------------- splash
-(function splash() {
-  const sp = $('splash');
-  let seen = false;
-  try { seen = sessionStorage.getItem('lewloops.splash') === '1'; sessionStorage.setItem('lewloops.splash', '1'); } catch {}
-  if (seen) { sp.remove(); return; }
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  setTimeout(() => {
-    sp.classList.add('go');
-    setTimeout(() => sp.remove(), reduce ? 400 : 700);
-  }, reduce ? 800 : 1000);
-})();
 
 // ---------------------------------------------------------------- app
 const app = {
@@ -75,6 +63,56 @@ app.pattern = () => getPattern(app.project, app.project.current);
 
 const engine = new Engine(app.getSound);
 app.engine = engine;
+
+// ---------------------------------------------------------------- splash
+// Once per session: the logo animates in, lands with a deep "dumm", then the app flies in with a
+// "swoosh". Browsers (iPhones always) only allow sound after a tap, so when audio is blocked the
+// logo animates in silently and waits for "Tap to start"; that tap plays the sounds (and unlocks
+// audio for the pads straight away).
+(function splash() {
+  const sp = $('splash');
+  let seen = false;
+  try { seen = sessionStorage.getItem('lewloops.splash') === '1'; sessionStorage.setItem('lewloops.splash', '1'); } catch {}
+  if (seen) { sp.remove(); return; }
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const t0 = performance.now(), at = (ms, fn) => setTimeout(fn, Math.max(0, ms - (performance.now() - t0)));
+  const sound = (name, g) => playIntro(engine.ctx, engine.limiter, name, g);
+  let state = 'intro';
+  const hit = () => {
+    sp.classList.remove('hit'); void sp.offsetWidth; sp.classList.add('hit');
+    sound('dumm', 0.8);
+  };
+  const go = () => {
+    if (state === 'gone') return; state = 'gone';
+    sp.classList.remove('wait');
+    sound('swoosh', 0.55);
+    setTimeout(() => sp.classList.add('go'), 60);
+    setTimeout(() => sp.remove(), reduce ? 500 : 800);
+  };
+  const tap = (e) => {
+    if (state !== 'wait') return;
+    if (e) e.preventDefault();
+    state = 'tapped';
+    engine.init();
+    hit();
+    setTimeout(go, reduce ? 450 : 560);
+  };
+  requestAnimationFrame(() => sp.classList.add('in'));
+  let ctx = null;
+  try { ctx = engine.init(); } catch {}
+  // give an allowed context a moment to report "running"
+  at(140, () => {
+    if (ctx && ctx.state === 'running') {
+      at(reduce ? 380 : 700, hit);
+      at(reduce ? 1300 : 1600, go);
+    } else {
+      state = 'wait';
+      sp.addEventListener('pointerdown', tap);
+      addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') tap(e); });
+      at(reduce ? 400 : 850, () => { if (state === 'wait') sp.classList.add('wait'); });
+    }
+  });
+})();
 engine.onTrigger = (sound, t) => { app.lit.set(sound, t); };
 engine.onEnd = () => { if (app.take?.kind === 'layer') finishLayer(); if (app.fxRec) dj.finishRec(); syncTransport(); };
 engine.onFxMessage = (m) => {
@@ -649,7 +687,7 @@ async function openMenu() {
     <p><b>Sounds.</b> Each tab has a row of sound types: drum kits (808, rock, percussion, 8-bit, cyber), basses, instruments (organ, choir, brass, flute, rock guitar, synth and more) and FX packs (cyber, spooky, weather). Swipe the row for more.</p>
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.0</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.1</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };

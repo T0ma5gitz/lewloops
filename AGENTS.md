@@ -24,6 +24,7 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `js/engine.js`: AudioContext, look-ahead scheduler on the audio clock, per-layer gains, limiter, and the DJ effects worklet between master gain and limiter.
 - `js/fxdsp.js`: the DJ effects DSP (filter, echo, space, jet, lo-fi, scratch) and its automation driver. The **same file** runs live as an AudioWorklet (`addModule`, guarded `registerProcessor` at the end) and offline in the WAV export (`renderFx`). No imports and no DOM in it.
 - `js/dj.js`: the DJ tab UI: faders, scratch platter, Rec FX.
+- `js/intro.js`: the launch sounds ("dumm" and "swoosh"), synthesised into buffers.
 - `js/timeline.js`: canvas timeline: tap to select (cycles through stacked blocks), drag to move, zoom, lit playhead.
 - `js/recorder.js`: microphone capture to raw PCM, file import, trim helpers.
 - `js/store.js`: IndexedDB persistence (projects + samples).
@@ -81,7 +82,11 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `loop` export is one seamless pass of the current pattern (tails wrap). `song` export is the chain once, with tails.
 - Keep project JSON backwards compatible (`migrate()` in main.js). People's saved beats must keep loading.
 - Audio must start from a user gesture (iOS). The mic is only requested after the "Start recording" tap.
-- Splash plays once per session (sessionStorage), respects `prefers-reduced-motion`.
+- Splash plays once per session (sessionStorage), respects `prefers-reduced-motion`. v5.1 (the user's request): the
+  logo animates in (blur-up, rings draw, EQ bars pop), lands with a synthesised "dumm" (glow, shockwave, bars bounce),
+  then flies in with a "swoosh" (`js/intro.js`, played straight into the limiter, never through the DJ effects).
+  Browsers that block sound until a tap (every iPhone) get a silent intro and "Tap to start"; that tap plays both
+  sounds and also unlocks audio for the pads. Where sound is allowed it runs on its own. Tests tap `#splash.wait`.
 - Buildless: plain ES modules, no bundler. Keep it that way.
 
 ## Test locally

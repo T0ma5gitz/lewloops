@@ -14,6 +14,7 @@ const log = (...a) => console.log('•', ...a);
     navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('Permission denied', 'NotAllowedError'));
   });
   await p.goto(URL); await p.waitForTimeout(1800);
+  if (await p.$('#splash.wait')) { await p.tap('#splash'); await p.waitForTimeout(1000); } // audio blocked: Tap to start
   await p.tap('#banks [data-bank=mine]');
   await p.tap('[data-tool=rec]');
   await p.tap('#rcStart');

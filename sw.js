@@ -1,9 +1,9 @@
 // LewLoops offline cache. Network first, so a new deploy shows up on the next launch;
 // the cached copy is used when offline. Scope is this folder only.
-const CACHE = 'lewloops-v5.0.0';
+const CACHE = 'lewloops-v5.1.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/outfit-latin.woff2',
-  'js/main.js', 'js/engine.js', 'js/song.js', 'js/synth.js', 'js/timeline.js', 'js/recorder.js', 'js/store.js', 'js/fxdsp.js', 'js/dj.js',
+  'js/main.js', 'js/engine.js', 'js/song.js', 'js/synth.js', 'js/timeline.js', 'js/recorder.js', 'js/store.js', 'js/fxdsp.js', 'js/dj.js', 'js/intro.js',
   'icons/favicon-64.png', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 self.addEventListener('install', (e) => {

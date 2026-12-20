@@ -43,19 +43,73 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 [hidden] { display: none !important; }
 
 /* ---------- splash ---------- */
+/* in: the wordmark rises out of a blur, the blue rings draw, the EQ bars pop.
+   hit: the "dumm" (glow, thump, shockwave, bars bounce). go: fly into the app with the swoosh. */
 #splash {
-  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center;
   background: radial-gradient(120% 80% at 50% 45%, #1d2230 0%, var(--bg) 60%);
-  color: var(--ink); pointer-events: none;
+  color: var(--ink); pointer-events: none; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none;
 }
-#splash .wm { width: min(72vw, 440px); transform: scale(1); opacity: 1; will-change: transform, opacity; }
-#splash.go .wm { transform: scale(7); opacity: 0; transition: transform .5s cubic-bezier(.55,0,.85,.2), opacity .42s ease-in .06s; }
+#splash.wait { pointer-events: auto; cursor: pointer; }
+#splash .wm { width: min(72vw, 440px); opacity: 0; will-change: transform, opacity; position: relative; z-index: 1; }
+#splash svg { display: block; width: 100%; height: auto; overflow: visible; }
+#splash .txt, #splash .bar, #splash .head { transform-box: fill-box; transform-origin: center; }
+#splash .ring, #splash .arc { stroke-dasharray: 1300; stroke-dashoffset: 1300; }
+#splash .bar, #splash .head { transform: scale(0); }
+#splash.in .wm { animation: spWm .7s cubic-bezier(.16,1,.3,1) both; }
+#splash.in .txt { animation: spTxt .6s cubic-bezier(.16,1,.3,1) both; }
+#splash.in .ring { animation: spDraw .55s cubic-bezier(.4,0,.2,1) .12s both; }
+#splash.in .arc { animation: spDraw .5s cubic-bezier(.4,0,.2,1) .2s both; }
+#splash.in .bar { animation: spBar .32s cubic-bezier(.3,1.6,.5,1) calc(.3s + var(--i) * .045s) both; }
+#splash.in .head { animation: spPop .3s cubic-bezier(.3,1.6,.5,1) .6s both; }
+@keyframes spWm { from { opacity: 0; transform: scale(.84); filter: blur(10px); } to { opacity: 1; transform: none; filter: blur(0); } }
+@keyframes spTxt { from { opacity: 0; transform: translateY(140px); } to { opacity: 1; transform: none; } }
+@keyframes spDraw { to { stroke-dashoffset: 0; } }
+@keyframes spBar { from { transform: scale(1, 0); } to { transform: none; } }
+@keyframes spPop { from { transform: scale(0) rotate(-40deg); } to { transform: none; } }
+
+#splash.hit svg { animation: spThump .6s cubic-bezier(.2,.9,.3,1); }
+#splash.hit .bar { animation: spBounce .5s cubic-bezier(.3,1.4,.5,1) calc(var(--i) * .03s) both; }
+@keyframes spThump {
+  0% { transform: scale(1); filter: drop-shadow(0 0 0 rgba(53,150,255,0)); }
+  16% { transform: scale(1.07); filter: drop-shadow(0 0 22px rgba(53,150,255,.85)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 4px rgba(53,150,255,.15)); }
+}
+@keyframes spBounce { 0% { transform: none; } 30% { transform: scale(1, 1.8); } 100% { transform: none; } }
+#splash .shock {
+  position: absolute; left: 50%; top: 50%; width: min(60vw, 360px); aspect-ratio: 1; margin: calc(min(60vw, 360px) / -2) 0 0 calc(min(60vw, 360px) / -2);
+  border-radius: 50%; border: 3px solid var(--acc); opacity: 0; transform: scale(.2); pointer-events: none;
+  box-shadow: 0 0 30px rgba(53,150,255,.5), inset 0 0 30px rgba(53,150,255,.35);
+}
+#splash.hit .shock { animation: spShock .9s cubic-bezier(.1,.7,.3,1); }
+@keyframes spShock { 0% { opacity: .75; transform: scale(.25); } 100% { opacity: 0; transform: scale(2.6); } }
+
+#splash .tap {
+  position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 18vh); text-align: center;
+  font-weight: 600; font-size: 16px; letter-spacing: .14em; text-transform: uppercase; color: #8cc4ff; opacity: 0;
+  transition: opacity .35s ease;
+}
+#splash.wait .tap { opacity: 1; animation: spTap 1.6s ease-in-out .35s infinite; }
+#splash.hit .tap, #splash.go .tap { opacity: 0; animation: none; }
+@keyframes spTap { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+#splash.go .wm { animation: spZoom .5s cubic-bezier(.55,0,.85,.2) both; }
+@keyframes spZoom { from { opacity: 1; transform: none; } 12% { opacity: 1; } to { opacity: 0; transform: scale(7); } }
 #splash.go { opacity: 0; transition: opacity .3s ease .25s; }
-#splash svg { display: block; width: 100%; height: auto; }
+
 @media (prefers-reduced-motion: reduce) {
-  #splash.go .wm { transform: none; transition: opacity .25s ease; }
+  #splash .ring, #splash .arc { stroke-dashoffset: 0; }
+  #splash .bar, #splash .head { transform: none; }
+  #splash.in .wm { animation: spFade .4s ease both; }
+  #splash.in .txt, #splash.in .ring, #splash.in .arc, #splash.in .bar, #splash.in .head,
+  #splash.hit .bar, #splash.hit .shock, #splash.wait .tap { animation: none; }
+  #splash.hit svg { animation: spGlow .6s ease; }
+  #splash.go .wm { animation: spFadeOut .25s ease both; }
   #splash.go { transition: opacity .25s ease; }
 }
+@keyframes spFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes spFadeOut { from { opacity: 1; } to { opacity: 0; } }
+@keyframes spGlow { 16% { filter: drop-shadow(0 0 18px rgba(53,150,255,.8)); } }
 
 /* ---------- layout ---------- */
 #app {

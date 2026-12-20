@@ -4,6 +4,10 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v5.1
+- Launch sequence: the logo animates in and lands with a deep "dumm", then the app flies in with a "swoosh".
+  On iPhone, sound needs a tap first, so the logo waits for "Tap to start".
+
 ## New in v5 (gold master)
 - DJ sliders now visibly move under the finger, and spring back to off when let go. Rec FX records only what is held.
 - Portrait only: turning the phone sideways shows a "Turn your phone upright" screen.
