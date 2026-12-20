@@ -55,22 +55,22 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 /* the start screen: just one glowing button in the middle */
 .startbtn {
   position: absolute; left: 50%; top: 75%; transform: translate(-50%, -50%); z-index: 2; /* centre of the bottom half, in thumb reach */
-  width: 210px; height: 210px; border-radius: 50%; display: grid; place-items: center; padding: 0;
+  width: 300px; height: 120px; border-radius: 999px; display: grid; place-items: center; padding: 0;
   background: none; -webkit-tap-highlight-color: transparent;
 }
 .startbtn .core {
-  position: relative; z-index: 1; width: 168px; height: 168px; border-radius: 50%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; flex: none;
-  background: radial-gradient(circle at 50% 30%, #5fb0ff 0%, #3596FF 45%, #1d6fd6 100%);
+  position: relative; z-index: 1; width: 252px; height: 76px; border-radius: 999px;
+  display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 12px; flex: none; padding-right: 6px;
+  background: linear-gradient(180deg, #62b2ff 0%, #3596FF 50%, #1f74de 100%);
   box-shadow: 0 0 0 7px rgba(53,150,255,.16), 0 0 0 8px rgba(255,255,255,.06), 0 10px 40px rgba(53,150,255,.55), inset 0 2px 0 rgba(255,255,255,.35), inset 0 -6px 14px rgba(0,30,80,.35);
   color: #fff; transition: transform .12s cubic-bezier(.3,1.5,.5,1);
 }
-#splash .startbtn .core svg { width: 64px; height: 64px; fill: #fff; margin: -4px 0 -8px 8px; filter: drop-shadow(0 2px 3px rgba(0,30,80,.35)); }
-.startbtn .core b { font-size: 14px; line-height: 1; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
-.startbtn .halo { position: absolute; inset: 21px; border-radius: 50%; border: 2px solid rgba(53,150,255,.55); animation: spHalo 2.2s cubic-bezier(.2,.6,.3,1) infinite; pointer-events: none; }
+#splash .startbtn .core svg { width: 34px; height: 34px; fill: #fff; margin: 0; filter: drop-shadow(0 2px 3px rgba(0,30,80,.35)); }
+.startbtn .core b { font-size: 17px; line-height: 1; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+.startbtn .halo { position: absolute; inset: 22px 24px; border-radius: 999px; border: 2px solid rgba(53,150,255,.55); animation: spHalo 2.2s cubic-bezier(.2,.6,.3,1) infinite; pointer-events: none; }
 .startbtn .halo.h2 { animation-delay: 1.1s; }
-@keyframes spHalo { from { transform: scale(1); opacity: .9; } to { transform: scale(1.55); opacity: 0; } }
-.startbtn:active .core { transform: scale(.93); }
+@keyframes spHalo { from { transform: scale(1); opacity: .9; } to { transform: scale(1.14, 1.45); opacity: 0; } }
+.startbtn:active .core { transform: scale(.95); }
 .startbtn:focus-visible { outline: none; }
 .startbtn:focus-visible .core { box-shadow: 0 0 0 4px #fff, 0 10px 40px rgba(53,150,255,.55); }
 #splash.tapped .startbtn { pointer-events: none; animation: spBurst .34s cubic-bezier(.3,0,.8,.4) both; }

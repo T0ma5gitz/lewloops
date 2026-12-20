@@ -83,7 +83,7 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - Keep project JSON backwards compatible (`migrate()` in main.js). People's saved beats must keep loading.
 - Audio must start from a user gesture (iOS). The mic is only requested after the "Start recording" tap.
 - **Start sequence (v5.2, the user's design).** Once per session (sessionStorage) the app opens on a screen with only
-  a blue "Tap to start" button, centred in the bottom half for the thumb (no logo on it). The tap plays a small pop
+  a blue pill-shaped "Tap to start" button, centred in the bottom half for the thumb (no logo on it). The tap plays a small pop
   (and unlocks iOS audio for the pads), the button bursts away, then the logo is revealed with a sound for each part:
   rise (wordmark), two zips (the loops drawing), five rising blips (EQ bars), a tick (arrowhead), the deep "dumm"
   with a ripple (glow and shockwave), and a swoosh flying into the app. Sounds are synthesised in `js/intro.js`,
