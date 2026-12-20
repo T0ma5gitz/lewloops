@@ -1,6 +1,6 @@
 // LewLoops offline cache. Network first, so a new deploy shows up on the next launch;
 // the cached copy is used when offline. Scope is this folder only.
-const CACHE = 'lewloops-v2.0.0';
+const CACHE = 'lewloops-v3.0.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css', 'fonts/outfit-latin.woff2',
   'js/main.js', 'js/engine.js', 'js/song.js', 'js/synth.js', 'js/timeline.js', 'js/recorder.js', 'js/store.js',

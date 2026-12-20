@@ -35,7 +35,7 @@ const app = {
   inst: store.getPref('inst', { bass: 'sub', keys: 'ep' }),
   brush: null,
   selected: null,
-  armed: store.getPref('armed', true),   // pads record into the loop while it plays
+  take: null,  // a recording in progress: {kind:'first'|'layer', ...}
   followPlayhead: true,
   undo: [], redo: [],
   lit: new Map(),
@@ -73,7 +73,7 @@ app.pattern = () => getPattern(app.project, app.project.current);
 const engine = new Engine(app.getSound);
 app.engine = engine;
 engine.onTrigger = (sound, t) => { app.lit.set(sound, t); };
-engine.onEnd = () => { syncTransport(); };
+engine.onEnd = () => { if (app.take?.kind === 'layer') finishLayer(); syncTransport(); };
 
 app.unlock = () => engine.init();
 app.audition = (sound) => { if (engine.init()) engine.trigger(sound); };
@@ -119,8 +119,8 @@ function restore(json) {
   app.selected = null;
   scheduleSave(); refresh(true);
 }
-function doUndo() { if (!app.undo.length) return; app.redo.push(JSON.stringify(app.project)); restore(app.undo.pop()); toast('Undone'); }
-function doRedo() { if (!app.redo.length) return; app.undo.push(JSON.stringify(app.project)); restore(app.redo.pop()); toast('Redone'); }
+function doUndo() { if (app.take) { toast('Finish the take first'); return; } if (!app.undo.length) return; app.redo.push(JSON.stringify(app.project)); restore(app.undo.pop()); toast('Undone'); }
+function doRedo() { if (app.take) { toast('Finish the take first'); return; } if (!app.redo.length) return; app.undo.push(JSON.stringify(app.project)); restore(app.redo.pop()); toast('Redone'); }
 function syncHistory() { $('undoBtn').disabled = !app.undo.length; $('redoBtn').disabled = !app.redo.length; }
 
 // ---------------------------------------------------------------- editing actions
@@ -166,32 +166,23 @@ function deleteSel() {
 // ---------------------------------------------------------------- transport
 function play() {
   if (!engine.init()) { toast('Audio is not available in this browser'); return; }
+  if (app.take?.kind === 'first') cancelTake();
   engine.project = app.project;
   engine.metronome = app.click;
   engine.play(); syncTransport();
 }
 function stop() {
+  if (app.take?.kind === 'first') cancelTake();
+  if (app.take?.kind === 'layer') finishLayer();
   engine.stop(); syncTransport(); tl.dirty = true;
 }
 function setClick(on) { app.click = on; store.setPref('click2', on); engine.metronome = on; }
-// Rec is an arm switch: on = pad taps during playback go into the loop; off = jam along without recording.
-function setArmed(on) {
-  app.armed = on; store.setPref('armed', on);
-  $('recBtn').classList.toggle('on', on);
-  $('recBtn').setAttribute('aria-pressed', String(on));
-  $('recLbl').textContent = on ? 'Rec' : 'Jam';
-  syncTransport(); tl.dirty = true;
-}
-function toggleRecord() {
-  setArmed(!app.armed);
-  toast(app.armed ? 'Rec on: pads you tap while it plays go into the loop' : 'Jam mode: pads play along without recording');
-}
 function syncTransport() {
   const on = engine.playing;
   $('playBtn').classList.toggle('on', on);
   $('playBtn').setAttribute('aria-pressed', String(on));
-  $('recBtn').classList.toggle('live', on && app.armed);
   if (!on) document.querySelectorAll('.slot').forEach((s) => s.classList.remove('live'));
+  syncTake();
 }
 function setLoop(on) {
   app.project.loop = on;
@@ -201,30 +192,160 @@ function setLoop(on) {
   scheduleSave();
   toast(on ? 'Loop on: repeats forever' : 'Loop off: plays once to the end');
 }
+const fmtBpm = (b) => String(Math.round(b));
 
-// A pad tap during playback drops that sound into the loop at the playhead,
-// at the moment it was heard (audio-clock time of the tap, latency compensated).
-const SAME_SPOT = 0.06; // beats: re-tapping the same sound here on a later pass doesn't stack a copy
-function recordHit(sound, e) {
-  if (!app.armed || !engine.playing) return false;
-  const p = app.project, pl = plan(p);
-  const abs = engine.absAt(engine.tapTime(e));
-  const loc = locate(pl, Math.max(0, abs), p.loop);
-  if (!loc) return false;
-  const len = patBeats(loc.pat);
-  let t = loc.beat;
-  if (p.snap) t = quantize(t, p.grid);
-  if (t >= len) t -= len;
-  t = Math.max(0, t);
-  const existing = p.layers.find((l) => l.sound === sound);
-  if (existing && loc.pat.events.some((ev) => ev.layer === existing.id && Math.min(Math.abs(ev.t - t), len - Math.abs(ev.t - t)) < SAME_SPOT)) return false;
+// ---------------------------------------------------------------- recording takes
+// The main flow, like a hardware looper:
+//  1. Blank pattern: Record Loop. Lewis's first pad hit is beat 1. He plays two bars and taps
+//     Close Loop on the next "1". That span sets the loop length and the BPM (2 bars of 4 by
+//     default), his hits keep their exact timing, and playback repeats at once from that "1".
+//  2. Add Layer: play along over the running loop. Hits are heard as tapped and held back until
+//     Finish Layer, then saved where they were played. Playback never restarts and the loop
+//     length and BPM never change.
+// Outside a take, pads just play (jam along); they don't record.
+const SAME_SPOT = 0.06;   // beats: the same sound this close to an existing hit isn't stacked again
+const MIN_LOOP = 0.6, MAX_LOOP = 40; // seconds
+
+const isBlank = () => app.pattern().events.length === 0;
+
+function syncTake() {
+  const btn = $('takeBtn'), t = app.take;
+  let state, label, ico;
+  if (t?.kind === 'first') {
+    if (t.started) { state = 'close'; label = 'Close Loop'; ico = 'loop'; }
+    else { state = 'wait'; label = 'Hit a pad…'; ico = 'rec'; }
+  } else if (t?.kind === 'layer') { state = 'finish'; label = 'Finish Layer'; ico = 'check'; }
+  else if (isBlank()) { state = 'rec'; label = 'Record Loop'; ico = 'rec'; }
+  else { state = 'layer'; label = 'Add Layer'; ico = 'plus'; }
+  btn.className = 'tbtn take ' + state;
+  btn.dataset.state = state;
+  $('takeLbl').textContent = label;
+  $('takeIco').setAttribute('href', '#i-' + ico);
+  btn.setAttribute('aria-label', label);
+  // status pill over the timeline
+  const bar = $('takeBar');
+  if (!t) { bar.hidden = true; return; }
+  bar.hidden = false;
+  const n = t.hits.length;
+  $('takeTxt').textContent = t.kind === 'first'
+    ? (t.started ? `Recording your loop · ${n} hit${n === 1 ? '' : 's'}. Tap Close Loop on the next 1` : 'Your first pad hit is beat 1. Play two bars, then tap Close Loop on the next 1')
+    : `Layer · ${n} new hit${n === 1 ? '' : 's'}`;
+  bar.classList.toggle('first', t.kind === 'first');
+}
+
+function takeDown(e) {
+  e.preventDefault();
+  if (!engine.init()) return;
+  const st = $('takeBtn').dataset.state;
+  if (st === 'rec') startFirst();
+  else if (st === 'wait') { cancelTake(); toast('Loop recording cancelled'); }
+  else if (st === 'close') closeLoop(e);
+  else if (st === 'layer') startLayer();
+  else if (st === 'finish') finishLayer();
+}
+
+function startFirst() {
+  if (engine.playing) engine.stop();
+  app.select(null);
+  if (app.project.mode === 'song') { app.project.mode = 'pattern'; refresh(); }
+  app.take = { kind: 'first', started: false, hits: [] };
+  syncTransport(); tl.dirty = true;
+}
+
+function cancelTake() {
+  const t = app.take; if (!t) return;
+  app.take = null;
+  if (t.kind === 'layer') {
+    // drop layers this take created that ended up with no hits at all
+    const p = app.project;
+    p.layers = p.layers.filter((l) => !t.newLayers.includes(l.id) || p.patterns.some((pt) => pt.events.some((ev) => ev.layer === l.id)));
+    tl.layout();
+  }
+  syncTake(); tl.dirty = true;
+}
+
+function closeLoop(e) {
+  const t = app.take;
+  const tc = engine.tapTime(e);
+  const len = tc - t.t0;
+  if (len < MIN_LOOP) { toast('Keep playing, then tap Close Loop on the next 1'); return; }
+  if (len > MAX_LOOP) { toast('That loop is too long. Try a shorter one'); cancelTake(); return; }
+  // 2 bars of 4 by default; fall back to 4, 8 or 1 bar only if that keeps the BPM sensible
+  let bars = 2;
+  const bpmFor = (b) => (b * 4 * 60) / len;
+  if (bpmFor(bars) < 60) bars = bpmFor(4) >= 60 ? 4 : 8;
+  else if (bpmFor(bars) > 180) bars = 1;
+  const beats = bars * 4, bpm = bpmFor(bars);
+  const p = app.project, pat = app.pattern();
   app.checkpoint();
-  const layer = layerFor(p, sound);
-  loc.pat.events.push({ id: uid(), layer: layer.id, t, vel: 1 });
-  scheduleSave();
-  tl.layout();
-  tl.dirty = true;
-  return true;
+  pat.bars = bars;
+  p.bpm = bpm;              // kept exact so the loop is exactly as long as he played it
+  for (const h of t.hits) {
+    const beat = ((h.time - t.t0) / len) * beats;
+    if (beat < 0 || beat >= beats) continue;
+    pat.events.push({ id: uid(), layer: layerFor(p, h.sound).id, t: beat, vel: 1 });
+  }
+  app.take = null;
+  durCache.clear();
+  engine.project = p;
+  engine.metronome = app.click;
+  engine.playAt(tc);        // beat 1 of the repeat = the moment he tapped Close Loop
+  app.commit('Loop closed');
+  syncTransport();
+  toast(`Loop closed: ${bars} bar${bars > 1 ? 's' : ''} at ${fmtBpm(bpm)} BPM. Pick a sound and tap Add Layer`);
+}
+
+function startLayer() {
+  app.take = { kind: 'layer', hits: [], newLayers: [] };
+  if (!engine.playing) play();   // starting from stopped; never restarts a running loop
+  syncTake(); tl.dirty = true;
+}
+
+function finishLayer() {
+  const t = app.take; if (!t || t.kind !== 'layer') return;
+  if (!t.hits.length) { cancelTake(); return; }   // nothing played: tidy up any empty new layers
+  app.take = null;
+  app.checkpoint();
+  const p = app.project;
+  let added = 0;
+  for (const h of t.hits) {
+    const pat = p.patterns.find((x) => x.id === h.pat); if (!pat) continue;
+    const layer = layerFor(p, h.sound);
+    pat.events.push({ id: uid(), layer: layer.id, t: h.t, vel: 1 });
+    added++;
+  }
+  app.commit('Layer added');
+  syncTake();
+  toast(`Layer added: ${added} hit${added === 1 ? '' : 's'}. They join in on the next pass`);
+}
+
+// A pad hit while a take is running.
+function takeHit(sound, e) {
+  const t = app.take; if (!t) return;
+  const time = engine.tapTime(e);
+  if (t.kind === 'first') {
+    if (!t.started) { t.started = true; t.t0 = time; }
+    t.hits.push({ sound, time });
+    syncTake();
+    return;
+  }
+  if (t.kind === 'layer' && engine.playing) {
+    const p = app.project, pl = plan(p);
+    const loc = locate(pl, Math.max(0, engine.absAt(time)), p.loop);
+    if (!loc) return;
+    const len = patBeats(loc.pat);
+    let b = loc.beat;
+    if (p.snap) b = quantize(b, p.grid);
+    if (b >= len) b -= len;
+    b = Math.max(0, b);
+    const near = (x) => Math.min(Math.abs(x - b), len - Math.abs(x - b)) < SAME_SPOT;
+    const existing = p.layers.find((l) => l.sound === sound);
+    if (existing && loc.pat.events.some((ev) => ev.layer === existing.id && near(ev.t))) return;
+    if (t.hits.some((h) => h.sound === sound && h.pat === loc.pat.id && near(h.t))) return;
+    if (!existing) { const l = layerFor(p, sound); t.newLayers.push(l.id); tl.layout(); }
+    t.hits.push({ sound, pat: loc.pat.id, t: b });
+    syncTake(); tl.dirty = true;
+  }
 }
 
 // ---------------------------------------------------------------- pads
@@ -274,8 +395,11 @@ function padDown(e) {
   if (pad.dataset.tool) return;
   const sound = pad.dataset.sound; if (!sound) return;
   engine.trigger(sound);
-  if (engine.playing) recordHit(sound, e);
-  else if (!app.hinted) { app.hinted = true; toast('Press Play, then tap pads in time to add them to the loop'); }
+  if (app.take) takeHit(sound, e);
+  else if (!app.hinted) {
+    app.hinted = true;
+    toast(isBlank() ? 'Tap Record Loop, then play your beat on the pads' : 'Tap Add Layer to record over the loop');
+  }
   if (app.brush !== sound) {
     app.brush = sound;
     document.querySelectorAll('.pad.brush').forEach((p) => p.classList.remove('brush'));
@@ -364,23 +488,25 @@ function openBpmSheet() {
   app.checkpoint();
   const before = app.project.bpm;
   const sh = openSheet(`<h2>Tempo</h2>
-    <div class="big-num"><span id="bpmBig">${app.project.bpm}</span> <small>BPM</small></div>
-    <input id="bpmRange" type="range" min="60" max="180" step="1" value="${app.project.bpm}" aria-label="Tempo">
+    <div class="big-num"><span id="bpmBig">${fmtBpm(app.project.bpm)}</span> <small>BPM</small></div>
+    <input id="bpmRange" type="range" min="40" max="240" step="1" value="${Math.round(app.project.bpm)}" aria-label="Tempo">
     <div class="row"><button class="btn wide" data-d="-5">−5</button><button class="btn wide" data-d="-1">−1</button><button class="btn wide" data-d="1">+1</button><button class="btn wide" data-d="5">+5</button></div>
     <div class="row" style="margin-top:8px"><button id="clickBtn" class="btn ghost wide" aria-pressed="${app.click}">${icon('metro')}Click ${app.click ? 'on' : 'off'}</button><button id="tapBtn" class="btn ghost wide">Tap tempo</button></div>
     <div class="row" style="margin-top:8px"><button id="bpmOk" class="btn pri wide">Done</button></div>`, () => {
     if (app.project.bpm === before) { app.undo.pop(); syncHistory(); } else app.commit();
   });
   const rng = sh.querySelector('#bpmRange');
+  const paint = (v) => rng.style.setProperty('--p', ((v - 40) / 200 * 100) + '%');
+  // Only a deliberate change rounds the tempo; a tempo set by Close Loop stays exact until then.
   const set = (v) => {
-    v = Math.max(60, Math.min(180, Math.round(v)));
+    v = Math.max(40, Math.min(240, Math.round(v)));
     app.project.bpm = v; rng.value = v; sh.querySelector('#bpmBig').textContent = v; $('bpmTxt').textContent = v;
-    rng.style.setProperty('--p', ((v - 60) / 120 * 100) + '%');
+    paint(v);
     durCache.clear(); tl.dirty = true;
   };
-  set(app.project.bpm);
+  paint(app.project.bpm);
   rng.oninput = () => set(+rng.value);
-  sh.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => set(app.project.bpm + +b.dataset.d));
+  sh.querySelectorAll('[data-d]').forEach((b) => b.onclick = () => set(Math.round(app.project.bpm) + +b.dataset.d));
   const taps = [];
   sh.querySelector('#tapBtn').onclick = () => {
     const now = performance.now(); taps.push(now); while (taps.length > 5) taps.shift();
@@ -477,9 +603,10 @@ async function openMenu() {
     <h3>Settings</h3>
     <div class="item"><span class="t"><b>Click</b><small>A metronome while the loop plays</small></span><button id="mClick" class="pill" aria-pressed="${app.click}">${app.click ? 'On' : 'Off'}</button></div>
     <h3>How it works</h3>
-    <p>Press Play and tap pads in time: each tap drops that sound into the loop right where the playhead is. Switch to another bank and tap along again to build up layers. Turn Rec off (Jam) to play along without recording.</p>
-    <p>Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it to move it. Where sounds are stacked, tap again to pick the next one. Snap is optional. Tap a pattern letter twice to duplicate it, and use Song mode to chain patterns.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v2.0</p>`);
+    <p><b>Make the first loop.</b> On an empty track, tap Record Loop. Your first pad hit is beat 1. Play two bars (1, 2, 3, 4 / 1, 2, 3, 4), then tap Close Loop on the next 1. That sets the loop length and the tempo, and it starts repeating straight away, exactly as you played it.</p>
+    <p><b>Add layers.</b> Pick another sound, tap Add Layer and play along. You hear your new hits as you tap. Tap Finish Layer any time; they join in on the next pass. The loop keeps going.</p>
+    <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v3.0</p>`);
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };
   sh.querySelector('#mDemo').onclick = async () => { closeSheet(); await switchProject(demoProject()); toast('Demo loaded. Press Play'); };
   sh.querySelector('#mExport').onclick = () => openExport();
@@ -520,7 +647,7 @@ function migrate(p) {
   p.song = (p.song || []).filter((id) => p.patterns.some((x) => x.id === id));
   if (!p.song.length) p.song = [p.patterns[0].id];
   if (!p.patterns.some((x) => x.id === p.current)) p.current = p.patterns[0].id;
-  p.bpm = Math.max(60, Math.min(180, p.bpm || 100));
+  p.bpm = Math.max(40, Math.min(240, +p.bpm || 100));  // may be fractional: set by Close Loop
   if (p.loop == null) p.loop = true;
   p.grid ||= 4; p.mode ||= 'pattern';
   return p;
@@ -777,7 +904,8 @@ function toast(msg) {
 function refresh(full) {
   const p = app.project;
   $('nameTxt').textContent = p.name;
-  $('bpmTxt').textContent = p.bpm;
+  $('bpmTxt').textContent = fmtBpm(p.bpm);
+  syncTake();
   $('loopBtn').setAttribute('aria-checked', String(p.loop));
   $('loopState').textContent = p.loop ? 'On' : 'Off';
   $('snapBtn').setAttribute('aria-pressed', String(p.snap));
@@ -835,7 +963,9 @@ function wire() {
   });
   $('playBtn').onclick = () => { if (engine.playing) stop(); else play(); };
   $('stopBtn').onclick = () => stop();
-  $('recBtn').onclick = () => toggleRecord();
+  $('takeBtn').addEventListener('pointerdown', takeDown);
+  $('takeBtn').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.stopPropagation(); takeDown(e); } });
+  $('takeX').onclick = () => { const k = app.take?.kind; cancelTake(); toast(k === 'layer' ? 'Layer discarded' : 'Loop recording cancelled'); };
   $('loopBtn').onclick = () => setLoop(!app.project.loop);
   $('bpmBtn').onclick = () => openBpmSheet();
   $('nameBtn').onclick = () => openNameSheet();
@@ -852,6 +982,7 @@ function wire() {
   $('patList').addEventListener('click', (e) => {
     const c = e.target.closest('[data-pat]'); if (!c) return;
     const id = c.dataset.pat, p = app.project;
+    if (app.take) { toast('Finish the take first'); return; }
     if (id === '+') { openPatternSheet(app.pattern()); return; }
     if (id === p.current) { openPatternSheet(app.pattern()); return; }
     p.current = id; app.selected = null; app.selChanged(); scheduleSave(); refresh();
@@ -900,12 +1031,12 @@ async function boot() {
   app.project = migrate(p);
   engine.project = app.project;
   if (first) await saveNow();
-  renderBanks(); refresh(true); syncHistory(); setArmed(app.armed);
+  renderBanks(); refresh(true); syncHistory(); syncTake();
   requestAnimationFrame(uiLoop);
   store.persist();
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
-  window.lewloops = { app, engine, tl, store, renderMix, encodeWav, recordHit };
+  window.lewloops = { app, engine, tl, store, renderMix, encodeWav, takeHit, closeLoop, syncTake };
 }
 boot();

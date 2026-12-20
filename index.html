@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>LewLoops</title>
-<meta name="description" content="LewLoops is a pocket loop station: tap pads in time while the loop plays to build a beat, record your own samples with the mic, chain patterns and export a WAV to share.">
+<meta name="description" content="LewLoops is a pocket loop station: play your first loop on the pads to set the tempo, then add layers over it, record your own samples with the mic, chain patterns and export a WAV to share.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#121418">
 <meta name="color-scheme" content="dark">
@@ -80,7 +80,7 @@
   <section class="transport" aria-label="Transport">
     <button id="playBtn" class="tbtn play" aria-label="Play"><svg class="i"><use href="#i-play"/></svg><span>Play</span></button>
     <button id="stopBtn" class="tbtn" aria-label="Stop"><svg class="i"><use href="#i-stop"/></svg><span>Stop</span></button>
-    <button id="recBtn" class="tbtn rec on" aria-label="Record pad taps into the loop" aria-pressed="true"><svg class="i"><use href="#i-rec"/></svg><span id="recLbl">Rec</span></button>
+    <button id="takeBtn" class="tbtn take rec" data-state="rec" aria-label="Record Loop"><svg class="i"><use id="takeIco" href="#i-rec"/></svg><span id="takeLbl">Record Loop</span></button>
     <button id="loopBtn" class="loopsw" role="switch" aria-checked="true" aria-label="Loop">
       <svg class="i"><use href="#i-loop"/></svg><span class="lbl">Loop <b id="loopState">On</b></span><span class="knob"></span>
     </button>
@@ -112,6 +112,7 @@
 
   <section id="tl" class="timeline" aria-label="Timeline">
     <canvas id="tlc"></canvas>
+    <div id="takeBar" class="takebar" hidden><span class="recdot"></span><span id="takeTxt"></span><button id="takeX" class="ib" aria-label="Discard this take"><svg class="i sm"><use href="#i-x"/></svg></button></div>
     <div id="tls" class="scroller"><div id="tlsp" class="spacer"></div></div>
     <div id="selBar" class="selbar" hidden>
       <span id="selName" class="selname"></span>

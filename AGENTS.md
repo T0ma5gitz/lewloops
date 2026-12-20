@@ -23,14 +23,21 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `js/main.js`: UI wiring: pads, transport, patterns/song chain, sheets, export, recorder UI.
 - `sw.js`: offline cache, network-first. **Bump `CACHE` on every deploy.**
 - `tools/`: `icon_from_art.py` builds the app icons from the supplied artwork in `icons/source/` (made opaque and full-bleed). Other scripts regenerate the wordmark (Outfit font, SIL OFL, see `fonts/OFL.txt`).
-- `tests/`: `v2.js` covers the v2 interaction model. Playwright (Chromium, mobile emulation) and WebKitGTK WebDriver scripts. Run against a local server.
+- `tests/`: `v3.js` covers the main flow (first loop sets the tempo, Add/Finish Layer); `timeline.js` covers select-only timeline taps. Playwright (Chromium, mobile emulation) and WebKitGTK WebDriver scripts. Run against a local server.
 
 ## Rules worth keeping
-- **v2 interaction model (the user's design):** sounds go into the loop only by tapping pads *while it plays*.
-  Each hit lands at the playhead, at the moment it was heard (`recordHit` in main.js). Tapping the timeline
-  only selects blocks (then nudge/copy/delete, or drag); it must never add sounds. Rec is an arm switch,
-  on by default; off means "Jam" (pads play without recording). Re-tapping the same sound within 0.06 beats
-  of an existing hit doesn't stack a duplicate.
+- **Main recording flow (v3, the user's design), like a hardware looper.** One button changes with the moment:
+  - *Record Loop* (blank pattern): the first pad hit is beat 1. Lewis plays (default two bars of four) and taps
+    *Close Loop* on the next "1" instead of a pad. The time from first hit to Close Loop is the loop length;
+    BPM = beats × 60 / length, with 2 bars by default (4/8/1 bars only if 2 would fall outside 60–180 BPM).
+    BPM is stored **unrounded** so the loop is exactly as long as he played it. Hits keep their timing (never
+    snapped), and playback starts at once with beat 1 anchored at the Close Loop tap (`engine.playAt`).
+  - *Add Layer* / *Finish Layer*: plays along over the running loop; hits are heard as tapped and held in
+    `app.take` (drawn as outlines) until Finish, then saved where they were played. It must never restart
+    playback or change the loop length or BPM, and needn't finish on beat 1. Stop or Loop-Off end = finish.
+  - Outside a take, pads only play (jam); they don't record. Loop On/Off only controls repeating.
+  - Re-tapping the same sound within 0.06 beats of an existing or pending hit doesn't stack a duplicate.
+- Tapping the timeline only selects blocks (then nudge/copy/delete, or drag); it must never add sounds.
 - The edit bar floats over the timeline: selecting must never shift the layout under the finger.
 - Event times are stored in **beats as floats**. Never force them onto a grid; Snap is optional and off by default.
 - Playback and export must stay in step: both use `MASTER` gain, `vel × layer.vol`, mutes, and a -1 dBFS ceiling.

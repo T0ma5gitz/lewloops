@@ -85,12 +85,15 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .tbtn:active { transform: translateY(1px); box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
 .tbtn.play.on { background: var(--acc); color: #fff; box-shadow: 0 0 18px rgba(53,150,255,.55), inset 0 1px 0 rgba(255,255,255,.3); }
 .tbtn.play.on .i { color: #fff; }
-.tbtn.rec .i { color: var(--dim); }
-.tbtn.rec.on .i { color: var(--rec); }
-.tbtn.rec.on { box-shadow: inset 0 0 0 2px rgba(255,77,94,.55), 0 2px 0 rgba(0,0,0,.35); color: #ffc2c8; }
-.tbtn.rec.on.live { background: var(--rec); color: #fff; animation: pulse 1s ease-in-out infinite; }
-.tbtn.rec.on.live .i { color: #fff; }
-@keyframes pulse { 50% { box-shadow: 0 0 22px rgba(255,77,94,.65); } }
+.tbtn.take { flex: 2.3 1 0; color: var(--ink); font-size: 14px; }
+.tbtn.take.rec .i, .tbtn.take.wait .i { color: var(--rec); }
+.tbtn.take.rec { box-shadow: inset 0 0 0 2px rgba(255,77,94,.6), 0 2px 0 rgba(0,0,0,.35); }
+.tbtn.take.wait { box-shadow: inset 0 0 0 2px var(--rec); animation: pulse 1s ease-in-out infinite; }
+.tbtn.take.close { background: var(--rec); color: #fff; animation: pulse .8s ease-in-out infinite; }
+.tbtn.take.close .i, .tbtn.take.finish .i { color: #fff; }
+.tbtn.take.layer .i { color: var(--acc); }
+.tbtn.take.layer { box-shadow: inset 0 0 0 2px rgba(53,150,255,.6), 0 2px 0 rgba(0,0,0,.35); }
+.tbtn.take.finish { background: var(--acc); color: #fff; box-shadow: 0 0 18px rgba(53,150,255,.55); }
 .bpm b { font-size: 20px; color: var(--ink); line-height: 1; }
 .loopsw {
   flex: 1.6 1 0; height: 56px; border-radius: var(--r); background: var(--panel); position: relative;
@@ -143,6 +146,15 @@ select.pill { appearance: none; -webkit-appearance: none; border: 0; padding: 0 
 .scroller::-webkit-scrollbar { display: none; }
 .spacer { width: 1px; height: 1px; }
 
+/* take status: floats under the ruler while recording */
+.takebar { position: absolute; left: 6px; right: 6px; top: 28px; z-index: 3; display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 12px; border-radius: 12px; background: rgba(40,22,28,.95); color: #ffd6db; font-size: 14px; font-weight: 600; box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,77,94,.45); }
+.takebar #takeTxt { flex: 1; line-height: 1.25; }
+.takebar .ib { width: 40px; height: 40px; color: #ffd6db; }
+/* while layering, keep it a small chip so the loop underneath stays visible */
+.takebar:not(.first) { left: auto; top: 30px; padding: 0 2px 0 10px; font-size: 13px; gap: 6px; border-radius: 18px; }
+.takebar:not(.first) .recdot { width: 9px; height: 9px; }
+.takebar:not(.first) #takeTxt { flex: none; white-space: nowrap; }
+.takebar:not(.first) .ib { width: 34px; height: 34px; }
 /* floats over the timeline so selecting never shifts the layout under the finger */
 .selbar { position: absolute; left: 6px; right: 6px; bottom: 6px; z-index: 2; display: flex; align-items: center; gap: 2px; background: rgba(34,38,46,.96); border-radius: var(--r); padding: 0 4px 0 12px; box-shadow: inset 0 0 0 1px var(--acc-lo), 0 6px 18px rgba(0,0,0,.45); }
 .selname { flex: 1; font-size: 14px; font-weight: 600; color: var(--acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -259,8 +271,7 @@ audio { width: 100%; height: 44px; }
   .top { height: 40px; }
   .tbtn, .loopsw { height: 48px; }
   .tbtn span { display: none; }
-  .tbtn.bpm span, .tbtn.rec span { display: block; }
-  .tbtn.rec { font-size: 12px; }
+  .tbtn.bpm span, .tbtn.take span { display: block; }
   .chip { height: 36px; }
   .seg button { height: 32px; }
   .tools { height: 38px; }

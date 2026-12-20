@@ -261,13 +261,29 @@ export class Timeline {
     }
     g.globalAlpha = 1;
 
+    // pending hits of a layer being recorded: outlines until Finish Layer
+    const tk = this.app.take;
+    if (tk && tk.kind === 'layer') {
+      g.setLineDash([4, 3]); g.lineWidth = 2;
+      for (const h of tk.hits) {
+        if (h.pat !== pat.id) continue;
+        const li = rows.findIndex((l) => l.sound === h.sound);
+        if (li < 0) continue;
+        const x = this.beatToX(h.t), y = this.rowToY(li) + 5;
+        const w = Math.max(10, Math.min(this.blockW(h.sound), endX - x));
+        g.strokeStyle = '#ff8b96'; rr(g, x, y, w, ROW - 10, 6); g.stroke();
+        g.fillStyle = 'rgba(255,77,94,.18)'; g.fill();
+      }
+      g.setLineDash([]); g.lineWidth = 1;
+    }
+
     // hint row (sounds are added by tapping pads while the loop plays)
     const ay = this.rowToY(rows.length);
     if (ay < H && ay + ADD > RULER) {
       g.fillStyle = '#8cc4ff'; g.font = '600 13px Outfit, system-ui, sans-serif'; g.textBaseline = 'middle';
-      const msg = this.app.engine.playing
-        ? (this.app.armed ? 'Tap pads in time to add them here' : 'Jam mode: pads play without recording')
-        : 'Press Play, then tap pads to add sounds';
+      const tk = this.app.take;
+      const msg = tk ? (tk.kind === 'layer' ? 'Play along: new hits show as outlines' : 'Recording your first loop…')
+        : rows.length ? 'Tap Add Layer to record more sounds' : 'Tap Record Loop, then play your beat on the pads';
       g.fillText(msg, HEAD + 14, ay + ADD / 2);
     }
 
@@ -306,7 +322,7 @@ export class Timeline {
     }
 
     // ruler
-    const recLive = this.app.armed && this.app.engine.playing;
+    const recLive = !!(this.app.take && (this.app.take.started || this.app.engine.playing));
     g.fillStyle = recLive ? '#3a1d24' : '#1f232a'; g.fillRect(0, 0, W, RULER);
     g.font = '600 12px Outfit, system-ui, sans-serif'; g.textBaseline = 'middle';
     for (let b = b0; b <= b1; b++) {
@@ -326,7 +342,7 @@ export class Timeline {
     }
     g.fillStyle = '#1f232a'; g.fillRect(0, 0, HEAD, RULER);
     g.fillStyle = recLive ? '#ff8b96' : '#8cc4ff'; g.font = '700 12px Outfit, system-ui, sans-serif';
-    g.fillText(recLive ? `● REC ${pat.name}` : `Pattern ${pat.name}`, 10, RULER / 2);
+    g.fillText(recLive ? (tk && tk.kind === 'layer' ? '● LAYER' : '● REC') : `Pattern ${pat.name}`, 10, RULER / 2);
   }
 }
 

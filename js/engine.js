@@ -102,6 +102,22 @@ export class Engine {
     this.timer = setInterval(() => this.tick(), TICK_MS);
   }
 
+  // Start playback with beat 0 anchored at an exact audio-clock time (the moment the
+  // player closed the loop). The time may be a few ms in the past: anything due
+  // before now fires at once, and everything after stays on that grid.
+  playAt(t0) {
+    if (!this.init()) return;
+    if (this.playing) this.stop(false);
+    this.playing = true;
+    this.t0 = t0;
+    this.absStart = 0;
+    this.nextTime = t0;
+    this.bpm = this.project.bpm;
+    this.syncLayers();
+    this.tick();
+    this.timer = setInterval(() => this.tick(), TICK_MS);
+  }
+
   stop(hard = true) {
     clearInterval(this.timer); this.timer = null;
     this.playing = false;

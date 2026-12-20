@@ -33,14 +33,15 @@ const log = (...a) => console.log('•', ...a);
   log('playing after denial:', await p.evaluate(() => window.lewloops.engine.playing));
   await p.tap('#stopBtn');
 
-  // v2: pad taps while playing record at the playhead (Snap on -> lands on the grid)
+  // v3: Add Layer over the running loop (Snap on -> hits land on the grid)
   await p.tap('#banks [data-bank=drums]');
   await p.tap('#snapBtn');
-  await p.tap('#playBtn'); await p.waitForTimeout(400);
+  await p.tap('#takeBtn'); await p.waitForTimeout(400);   // Add Layer (starts playback from stopped)
   for (let i = 0; i < 3; i++) { await p.tap('.pad[data-sound="dr.clap"]'); await p.waitForTimeout(333); }
+  await p.tap('#takeBtn');                                 // Finish Layer
   await p.tap('#stopBtn');
   await p.tap('#snapBtn');
-  log('pad-recorded claps (snap on):', await p.evaluate(() => { const a = window.lewloops.app; const l = a.project.layers.find((l) => l.sound === 'dr.clap'); return a.project.patterns.flatMap((pt) => pt.events.filter((e) => e.layer === l.id).map((e) => pt.name + '@' + e.t.toFixed(3))); }));
+  log('layer claps (snap on):', await p.evaluate(() => { const a = window.lewloops.app; const l = a.project.layers.find((l) => l.sound === 'dr.clap'); return a.project.patterns.flatMap((pt) => pt.events.filter((e) => e.layer === l.id).map((e) => pt.name + '@' + e.t.toFixed(3))); }));
 
   // mix checks: mute excluded, seamless loop, limiter amount
   const res = await p.evaluate(() => {

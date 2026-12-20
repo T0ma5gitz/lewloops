@@ -1,5 +1,5 @@
-// v2 interaction tests: pads record at the playhead, the timeline only selects.
-// NODE_PATH=$(npm root -g) node tests/v2.js http://localhost:8080/
+// Timeline interaction: taps only select (cycling through stacked blocks), drags move, nothing is ever added.
+// NODE_PATH=$(npm root -g) node tests/timeline.js http://localhost:8080/
 const { chromium, devices } = require('playwright');
 const fs = require('fs');
 const OUT = process.env.OUT || 'test-output/';
@@ -18,60 +18,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await p.goto(URL); await sleep(2000);
   const L = (fn, arg) => p.evaluate(fn, arg);
   const count = () => L(() => window.lewloops.app.project.patterns.reduce((n, pt) => n + pt.events.length, 0));
-
-  // 1. stopped: pads only preview
-  const c0 = await count();
-  await p.tap('.pad[data-sound="dr.clap"]');
-  check('pad tap while stopped adds nothing', (await count()) === c0);
-  check('stopped hint shown', /Press Play/.test(await p.textContent('#toast')));
-
-  // 2. playing: pad taps go in at the playhead
-  await p.tap('#playBtn'); await sleep(500);
-  check('Rec button armed + live while playing', await L(() => document.getElementById('recBtn').className.includes('on live')));
-  const taps = [];
-  for (let i = 0; i < 4; i++) {
-    const pos = await L(() => window.lewloops.engine.position().beat);
-    await p.tap('.pad[data-sound="dr.clap"]');
-    taps.push(pos);
-    await sleep(380);
-  }
-  const claps = await L(() => { const a = window.lewloops.app; const l = a.project.layers.find((x) => x.sound === 'dr.clap'); return a.project.patterns.flatMap((pt) => pt.events.filter((e) => e.layer === l.id).map((e) => e.t)); });
-  check('4 pad taps -> 4 clap events', claps.length === 4, JSON.stringify(claps.map((t) => +t.toFixed(3))));
-  const near = claps.every((t, i) => Math.abs(t - taps[i]) < 0.35 || Math.abs(t - taps[i]) > 7.6);
-  check('each clap lands where the playhead was', near, 'playhead at taps ' + JSON.stringify(taps.map((t) => +t.toFixed(3))));
-  check('off-grid by default (snap off)', claps.some((t) => Math.abs(t * 4 - Math.round(t * 4)) > 1e-3));
-
-  // 3. undo removes the last recorded hit
-  await p.tap('#undoBtn');
-  check('undo removes last tap', (await count()) === c0 + 3);
-  await p.tap('#redoBtn');
-
-  // 4. same sound, same spot, next loop pass -> no stacked duplicate
-  const dup = await L(() => {
-    const { app, engine, recordHit } = window.lewloops;
-    const { plan } = { plan: null };
-    const total = 8; // pattern A is 2 bars
-    const before = app.pattern().events.length;
-    const orig = engine.tapTime.bind(engine);
-    const tNow = engine.ctx.currentTime;
-    const abs = engine.absAt(tNow);
-    engine.tapTime = () => engine.timeAt(Math.floor(abs / total) * total + 2.3);
-    const r1 = recordHit('fx.coin', {});
-    engine.tapTime = () => engine.timeAt((Math.floor(abs / total) + 1) * total + 2.31);
-    const r2 = recordHit('fx.coin', {});
-    engine.tapTime = orig;
-    return { r1, r2, added: app.pattern().events.length - before };
-  });
-  check('re-tap on next pass does not stack', dup.r1 === true && dup.r2 === false && dup.added === 1, JSON.stringify(dup));
-
-  // 5. Jam mode: Rec off -> pads don't record
-  await p.tap('#recBtn');
-  const c1 = await count();
-  await p.tap('.pad[data-sound="dr.kick"]'); await sleep(200); await p.tap('.pad[data-sound="dr.kick"]');
-  check('Jam mode records nothing', (await count()) === c1);
-  check('Rec label shows Jam', (await p.textContent('#recLbl')) === 'Jam');
-  await p.tap('#recBtn');
-  await p.tap('#stopBtn');
 
   // 6. tapping the timeline never adds: 40 taps all over it
   const box = await p.locator('#tls').boundingBox();

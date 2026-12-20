@@ -35,18 +35,32 @@ const log = (...a) => console.log('•', ...a);
     await new Promise((r) => setTimeout(r, 1500));
     log('position after 1.5s play:', await exec('const p=window.lewloops.engine.position(); return p ? (p.abs.toFixed(2)+" beats, playing="+window.lewloops.engine.playing) : "null"'));
     await shot('wk-playing.png');
-    // v2: a real pad click while playing records the sound at the playhead
+    // v3: Add Layer, a real pad click, Finish Layer (loop keeps playing throughout)
     const n0 = await exec('return window.lewloops.app.pattern().events.length');
+    const t0 = await exec('return window.lewloops.engine.t0');
+    const tb = Object.values(await req('POST', S + '/element', { using: 'css selector', value: '#takeBtn' }))[0];
+    await req('POST', S + `/element/${tb}/click`, {});
     const clap = Object.values(await req('POST', S + '/element', { using: 'css selector', value: '.pad[data-sound="dr.clap"]' }))[0];
     await req('POST', S + `/element/${clap}/click`, {});
-    const rec = await exec(`const a=window.lewloops.app; const l=a.project.layers.find(l=>l.sound==='dr.clap'); const evs=a.project.patterns.flatMap(p=>p.events.filter(e=>e.layer===l.id)); return {added: a.project.patterns.reduce((n,p)=>n+p.events.length,0), t: evs.length ? evs[evs.length-1].t : null}`);
-    log('pad click while playing recorded clap at beat:', rec.t && rec.t.toFixed(3), '| events', n0, '->', rec.added);
+    await req('POST', S + `/element/${tb}/click`, {});
+    const rec = await exec(`const a=window.lewloops.app, en=window.lewloops.engine; const l=a.project.layers.find(l=>l.sound==='dr.clap'); const evs=l?a.pattern().events.filter(e=>e.layer===l.id):[]; return {n:a.pattern().events.length, t: evs.length ? evs[0].t : null, sameT0: en.t0===${'${t0}'}, playing: en.playing}`.replace('${t0}', t0));
+    log('layer in WebKit: clap at beat', rec.t && rec.t.toFixed(3), '| events', n0, '->', rec.n, '| no restart:', rec.sameT0, rec.playing);
     await exec('document.getElementById("stopBtn").click()');
     await new Promise((r) => setTimeout(r, 800));
     await req('POST', S + '/refresh', {});
     await new Promise((r) => setTimeout(r, 1500));
-    log('after reload, clap persisted:', await exec(`const a=window.lewloops.app; const l=a.project.layers.find(l=>l.sound==='dr.clap'); return !!l && a.project.patterns.some(p=>p.events.some(e=>e.layer===l.id))`));
+    log('after reload, layer persisted:', await exec(`const a=window.lewloops.app; const l=a.project.layers.find(l=>l.sound==='dr.clap'); return !!l && a.project.patterns.some(p=>p.events.some(e=>e.layer===l.id))`));
     log('splash replayed on reload (should be false):', await exec('return !!document.getElementById("splash")'));
+    // v3 first loop in WebKit: Record Loop, 8 real hits 400 ms apart, Close Loop on the next 1 (~150 BPM)
+    const click = async (sel) => req('POST', S + `/element/${Object.values(await req('POST', S + '/element', { using: 'css selector', value: sel }))[0]}/click`, {});
+    await click('#menuBtn'); await new Promise((r) => setTimeout(r, 400)); await click('#mNew'); await new Promise((r) => setTimeout(r, 400));
+    await click('#takeBtn');
+    const start = Date.now();
+    for (let i = 0; i < 8; i++) { await click(i % 2 ? '.pad[data-sound="dr.hat"]' : '.pad[data-sound="dr.kick"]'); const nx = start + (i + 1) * 400; await new Promise((r) => setTimeout(r, Math.max(0, nx - Date.now()))); }
+    await click('#takeBtn');
+    const fl = await exec(`const a=window.lewloops.app,en=window.lewloops.engine; return {bpm:a.project.bpm, bars:a.pattern().bars, ts:a.pattern().events.map(e=>+e.t.toFixed(2)).sort((x,y)=>x-y), playing:en.playing, label:document.getElementById('takeLbl').textContent}`);
+    log('first loop in WebKit:', JSON.stringify(fl));
+    await exec('document.getElementById("stopBtn").click()');
     // mic via mock capture device
     const mic = await execA(`const done=arguments[arguments.length-1]; (async()=>{ try{ const {engine}=window.lewloops; engine.init(); const m=await import('./js/recorder.js'); const r=new m.MicRecorder(engine.ctx); await r.start(); await new Promise(x=>setTimeout(x,1200)); const c=r.stop(); let pk=0; for(const v of c.data) pk=Math.max(pk,Math.abs(v)); done('ok len='+c.data.length+' sr='+c.sr+' peak='+pk.toFixed(3)); }catch(e){ done('err '+e.name+': '+e.message); } })();`);
     log('mic capture (mock device):', mic);
