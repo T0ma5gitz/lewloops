@@ -4,6 +4,12 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v5.5
+- Saving is simpler: "Save my beat" in the menu, then "Make my beat".
+- Every saved beat gets a share card (logo, Lewis's picture, the beat's name, its waveform and a few stats).
+  "Send my beat" opens the phone's share menu with the card, the beat and the message
+  "Check out this beat I made with LewLoops!" ready to text.
+
 ## New in v5.4
 - Easter egg: tap Lewis's picture and it zooms to the middle with a sparkly bloop. Tap it for a boing; tap
   anywhere else and it flies back.

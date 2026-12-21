@@ -25,6 +25,7 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `js/fxdsp.js`: the DJ effects DSP (filter, echo, space, jet, lo-fi, scratch) and its automation driver. The **same file** runs live as an AudioWorklet (`addModule`, guarded `registerProcessor` at the end) and offline in the WAV export (`renderFx`). No imports and no DOM in it.
 - `js/dj.js`: the DJ tab UI: faders, scratch platter, Rec FX.
 - `js/intro.js`: the start-sequence sounds, synthesised into buffers.
+- `js/card.js`: the share card (1080×1350 JPEG drawn on a canvas: wordmark, Lewis's picture, track name, waveform, stats).
 - `js/timeline.js`: canvas timeline: tap to select (cycles through stacked blocks), drag to move, zoom, lit playhead.
 - `js/recorder.js`: microphone capture to raw PCM, file import, trim helpers.
 - `js/store.js`: IndexedDB persistence (projects + samples).
@@ -86,6 +87,11 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - Event times are stored in **beats as floats**. Never force them onto a grid; Snap is optional and off by default.
 - Playback and export must stay in step: both use `MASTER` gain, `vel × layer.vol`, mutes, recorded pitch per hit,
   the same FX DSP (fxdsp.js), and a -1 dBFS ceiling.
+- **Save & send (v5.5, the user's request).** Words are for an 11-year-old: "Save my beat", "Make my beat", "Send my
+  beat", "Save beat", "Save card"; no "WAV", "export", kHz or MB on screen (the file is still a 44.1 kHz stereo WAV).
+  After making the beat, a share card is drawn (`card.js`) and previewed; Send shares card + beat + the message
+  "Check out this beat I made with LewLoops!" via the Web Share API, falling back to beat + message, then card +
+  message, then saving the file where there is no share menu. `tests/share.js` covers it.
 - `loop` export is one seamless pass of the current pattern (tails wrap). `song` export is the chain once, with tails.
 - Keep project JSON backwards compatible (`migrate()` in main.js). People's saved beats must keep loading.
 - Audio must start from a user gesture (iOS). The mic is only requested after the "Start recording" tap.
@@ -103,6 +109,8 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 ```
 npx http-server -p 8080 -c-1 .
 NODE_PATH=$(npm root -g) node tests/splash.js http://localhost:8080/
+NODE_PATH=$(npm root -g) node tests/egg.js http://localhost:8080/
+NODE_PATH=$(npm root -g) node tests/share.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v5.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v4.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v3.js http://localhost:8080/

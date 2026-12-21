@@ -118,6 +118,14 @@ const log = (...a) => console.log('•', ...a);
     await shot('wk-dj.png');
     await exec('document.getElementById("stopBtn").click()');
     log('FX export in WebKit:', await execA(`const done=arguments[arguments.length-1]; const {app,renderMix,encodeWav,engine}=window.lewloops; const m=renderMix(app.project,'loop',app.getSound); let d=0; for(let i=0;i<m.L.length;i++) d+=Math.abs(m.L[i]-m.R[i]); const b=encodeWav(m.L,m.sr,m.R); b.arrayBuffer().then(ab=>engine.ctx.decodeAudioData(ab)).then(a=>done('decodes, '+a.duration.toFixed(2)+' s, '+a.numberOfChannels+' ch, L/R differ by '+d.toFixed(0))).catch(err=>done('no '+err));`));
+    // v5.5 save & send: the share card is drawn (logo SVG + picture on a canvas) and exported as a JPEG in WebKit
+    await exec('document.getElementById("sheet").hidden || document.querySelector("#sheet .sx").click()');
+    await new Promise((r) => setTimeout(r, 400));
+    await click('#menuBtn'); await new Promise((r) => setTimeout(r, 400)); await click('#mExport'); await new Promise((r) => setTimeout(r, 400));
+    await click('#exGo'); await new Promise((r) => setTimeout(r, 3500));
+    log('share card in WebKit:', await exec('const f=window.__lastCard, i=document.getElementById("exCard"); return f ? f.type+" "+f.size+" bytes "+i.naturalWidth+"x"+i.naturalHeight : "not made: "+document.getElementById("exCardWait").textContent'));
+    log('share files+text accepted by canShare:', await exec('const c=window.__lastCard, w=window.__lastExport; try { return !!(navigator.canShare && navigator.canShare({files:[c,w.file], text:"x"})); } catch(e) { return "error "+e.message }'));
+    await shot('wk-share.png');
     log('page errors: none thrown so far');
   } finally { await req('DELETE', S); }
 })().catch((e) => { console.error('FAIL', e.message); process.exit(1); });

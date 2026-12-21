@@ -8,6 +8,7 @@ import { RES, hasFx, hasLane, LANES } from './fxdsp.js';
 import { DJ, FADERS } from './dj.js';
 import { Engine } from './engine.js';
 import { playIntro, prepareIntro } from './intro.js';
+import { makeCard } from './card.js';
 import { Timeline } from './timeline.js';
 import { MicRecorder, decodeFile, autoTrim, finishClip, MAX_SECONDS } from './recorder.js';
 import * as store from './store.js';
@@ -664,7 +665,7 @@ function openLayerSheet(layer) {
     <div class="row"><button id="lyMute" class="ib" aria-label="Mute">${icon(layer.mute ? 'mute' : 'vol')}</button><input id="lyVol" type="range" min="0" max="1" step="0.01" value="${layer.vol}" aria-label="Layer volume" style="flex:1"></div>
     <div class="row" style="margin-top:8px"><button id="lyTry" class="btn wide">${icon('play')}Hear it</button><button id="lyClear" class="btn ghost wide">Clear in ${esc(app.pattern().name)}</button></div>
     <div class="row" style="margin-top:8px"><button id="lyDel" class="btn ghost danger wide">${icon('trash')}Delete layer</button><button id="lyOk" class="btn pri wide">Done</button></div>
-    <p class="note">Muted layers stay silent in playback and in the exported WAV.</p>`, () => {
+    <p class="note">Muted layers stay silent when it plays and when you save your beat.</p>`, () => {
     if (!changed) { app.undo.pop(); syncHistory(); }
     app.commit();
   });
@@ -736,7 +737,7 @@ async function openMenu() {
   const list = await store.listProjects();
   const sh = openSheet(`<h2>LewLoops</h2>
     <div class="row"><button id="mNew" class="btn pri wide">${icon('plus')}New track</button><button id="mDemo" class="btn wide">${icon('play')}Demo beat</button></div>
-    <div class="row" style="margin-top:8px"><button id="mExport" class="btn wide">${icon('share')}Export WAV</button><button id="mRec" class="btn wide">${icon('mic')}Record sample</button></div>
+    <div class="row" style="margin-top:8px"><button id="mExport" class="btn wide">${icon('share')}Save my beat</button><button id="mRec" class="btn wide">${icon('mic')}Record sample</button></div>
     <h3>My tracks (saved on this device)</h3>
     <div class="list">${list.map((t) => `<div class="item${t.id === app.project.id ? ' cur' : ''}"><button class="t" data-open="${t.id}"><b>${esc(t.name)}</b><small>${t.bpm} BPM · ${new Date(t.updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></button><button class="ib danger" data-del="${t.id}" aria-label="Delete ${esc(t.name)}">${icon('trash')}</button></div>`).join('')}</div>
     <h3>Settings</h3>
@@ -744,11 +745,12 @@ async function openMenu() {
     <h3>How it works</h3>
     <p><b>Make the first loop.</b> On an empty track, tap Record Loop. Your first pad hit is beat 1. Play two bars (1, 2, 3, 4 / 1, 2, 3, 4), then tap Close Loop on the next 1. That sets the loop length and the tempo, and it starts repeating straight away, exactly as you played it.</p>
     <p><b>Add layers.</b> Pick another sound, tap Add Layer and play along. You hear your new hits as you tap. Tap Finish Layer any time; they join in on the next pass. The loop keeps going.</p>
-    <p><b>DJ.</b> Open the DJ tab while the loop plays. Hold and push the sliders for filter, echo, space, jet, lo-fi and pitch; let go and they spring back. Drag the record round to scratch. That's just for fun until you tap Rec FX: then whatever you do while holding a slider is recorded into the loop, plays every time round and goes into the WAV.</p>
+    <p><b>DJ.</b> Open the DJ tab while the loop plays. Hold and push the sliders for filter, echo, space, jet, lo-fi and pitch; let go and they spring back. Drag the record round to scratch. That's just for fun until you tap Rec FX: then whatever you do while holding a slider is recorded into the loop, plays every time round and goes into your saved beat.</p>
     <p><b>Sounds.</b> Each tab has a row of sound types: drum kits (808, rock, percussion, 8-bit, cyber), basses, instruments (organ, choir, brass, flute, rock guitar, synth and more) and FX packs (cyber, spooky, weather). Swipe the row for more.</p>
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.4</p>
+    <p><b>Save and send.</b> Tap Save my beat, pick the loop or the whole song, and tap Make my beat. You get a share card with your picture and your beat's name. Send my beat pops up your phone's share menu with the card, the beat and a message ready to text.</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.5</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };
@@ -807,64 +809,98 @@ function migrate(p) {
   return p;
 }
 
-// ---------------------------------------------------------------- export
+// ---------------------------------------------------------------- save & share
+// "Save my beat": makes the audio file (WAV under the hood, but the words are kept simple for Lewis), plus a
+// share card picture. Send shares the card, the beat and a ready-made message in one go.
+const SHARE_TEXT = 'Check out this beat I made with LewLoops!';
 function openExport() {
   const p = app.project;
   const pat = app.pattern(), names = Object.fromEntries(p.patterns.map((x) => [x.id, x.name]));
   const loopSec = patBeats(pat) * 60 / p.bpm;
   const songPl = plan(p, 'song'), songSec = songPl.total * 60 / p.bpm;
   let range = p.mode === 'song' && p.song.length > 1 ? 'song' : 'loop';
-  let result = null;
-  const sh = openSheet(`<h2>Export WAV</h2>
+  let result = null, card = null, cardUrl = null, job = 0;
+  const sh = openSheet(`<h2>Save my beat</h2>
     <div class="col">
-      <input id="exName" class="field" maxlength="60" value="${esc(p.name)}" aria-label="File name">
+      <label class="lbl" for="exName">Name your beat</label>
+      <input id="exName" class="field" maxlength="60" value="${esc(p.name)}">
       <div class="opts">
-        <button class="opt" data-range="loop"><b>One loop</b><small>Pattern ${esc(pat.name)} · ${pat.bars} bar${pat.bars > 1 ? 's' : ''} · ${fmtSec(loopSec)}<br>Loops seamlessly</small></button>
-        <button class="opt" data-range="song"><b>Full song</b><small>${esc(p.song.map((id) => names[id]).join(' '))} · ${fmtSec(songSec)}<br>Plays once with tails</small></button>
+        <button class="opt" data-range="loop"><b>Just the loop</b><small>Pattern ${esc(pat.name)} · ${fmtSec(loopSec)}<br>Goes round and round</small></button>
+        <button class="opt" data-range="song"><b>The whole song</b><small>${esc(p.song.map((id) => names[id]).join(' '))} · ${fmtSec(songSec)}<br>Plays once, start to end</small></button>
       </div>
-      <button id="exGo" class="btn pri">${icon('wave')}Make WAV</button>
+      <button id="exGo" class="btn pri">${icon('wave')}<span>Make my beat</span></button>
       <div id="exOut" class="col" hidden>
+        <p class="lbl">Have a listen</p>
         <audio id="exAudio" controls preload="auto"></audio>
-        <div class="row"><button id="exShare" class="btn pri wide">${icon('share')}Share</button><a id="exSave" class="btn wide" href="#" role="button">${icon('download')}Save file</a></div>
+        <div class="cardwrap"><img id="exCard" alt="Share card for your beat" hidden><div id="exCardWait" class="cardwait">Making your card…</div></div>
+        <button id="exShare" class="btn pri wide">${icon('share')}<span>Send my beat</span></button>
+        <div class="row"><a id="exSave" class="btn wide" href="#" role="button">${icon('download')}Save beat</a><button id="exSaveCard" class="btn wide">${icon('download')}Save card</button></div>
         <p id="exInfo" class="note"></p>
       </div>
-      <p class="note">Mutes, layer volumes and recorded DJ moves are included. The file is made on this device. Nothing is uploaded.</p>
-    </div>`, () => { if (result) setTimeout(() => URL.revokeObjectURL(result.url), 60000); });
+      <p class="note">Everything you can hear goes in, even your DJ moves. It's all made right here on your phone.</p>
+    </div>`, () => { if (result) setTimeout(() => URL.revokeObjectURL(result.url), 60000); if (cardUrl) setTimeout(() => URL.revokeObjectURL(cardUrl), 60000); });
+  sh.classList.add('savesheet');
   const opts = sh.querySelectorAll('[data-range]');
   const paint = () => opts.forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.range === range)));
   paint();
   opts.forEach((o) => o.onclick = () => { range = o.dataset.range; paint(); sh.querySelector('#exOut').hidden = true; });
+  const label = (sel, txt) => { sh.querySelector(sel + ' span').textContent = txt; };
   sh.querySelector('#exGo').onclick = async () => {
-    const btn = sh.querySelector('#exGo'); btn.disabled = true; btn.lastChild.textContent = 'Mixing…';
+    const btn = sh.querySelector('#exGo'); btn.disabled = true; label('#exGo', 'Mixing your beat…');
     await new Promise((r) => setTimeout(r, 30));
     try {
       const mix = renderMix(p, range, app.getSound, 44100);
       const blob = encodeWav(mix.L, mix.sr, mix.R);
-      const base = (sh.querySelector('#exName').value.trim() || p.name || 'LewLoops track').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) || 'LewLoops track';
+      const base = (sh.querySelector('#exName').value.trim() || p.name || 'My beat').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) || 'My beat';
       const fname = `${base}.wav`;
       if (result) URL.revokeObjectURL(result.url);
       result = { blob, fname, url: URL.createObjectURL(blob), name: base };
       sh.querySelector('#exAudio').src = result.url;
       const a = sh.querySelector('#exSave'); a.href = result.url; a.download = fname;
-      sh.querySelector('#exInfo').textContent = `${fname} · ${fmtSec(mix.seconds)} · ${(blob.size / 1048576).toFixed(1)} MB · 44.1 kHz 16-bit stereo`;
-      const file = new File([blob], fname, { type: 'audio/wav' });
-      result.file = file;
-      const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
-      sh.querySelector('#exShare').hidden = !canShare;
+      sh.querySelector('#exInfo').textContent = `${base} · ${fmtSec(mix.seconds)}`;
+      result.file = new File([blob], fname, { type: 'audio/wav' });
       sh.querySelector('#exOut').hidden = false;
       window.__lastExport = result;
-    } catch (e) { console.error(e); toast('Could not make the WAV'); }
-    btn.disabled = false; btn.lastChild.textContent = 'Make WAV again';
+      const smooth = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+      requestAnimationFrame(() => sh.querySelector('#exOut').scrollIntoView({ block: 'start', behavior: smooth }));
+      // the share card, made in the background
+      const my = ++job; card = null;
+      const img = sh.querySelector('#exCard'), wait = sh.querySelector('#exCardWait');
+      img.hidden = true; wait.hidden = false; wait.textContent = 'Making your card…';
+      const sounds = new Set(p.layers.filter((l) => !l.mute).map((l) => l.sound)).size;
+      makeCard({ name: base, seconds: mix.seconds, bpm: p.bpm, sounds, kind: range, L: mix.L, R: mix.R, avatar: 'icons/avatar-lg.webp' })
+        .then((cb) => {
+          if (my !== job) return;
+          if (cardUrl) URL.revokeObjectURL(cardUrl);
+          cardUrl = URL.createObjectURL(cb);
+          card = new File([cb], `${base}.jpg`, { type: 'image/jpeg' });
+          img.src = cardUrl; img.hidden = false; wait.hidden = true;
+          // bring the card and the Send button into view
+          img.onload = () => sh.querySelector('#exShare').scrollIntoView({ block: 'end', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+          window.__lastCard = card;
+        })
+        .catch((e) => { console.error(e); if (my === job) wait.textContent = 'The card could not be made, but your beat is ready.'; });
+    } catch (e) { console.error(e); toast('Oops, your beat could not be made'); }
+    btn.disabled = false; label('#exGo', 'Make it again'); if (result) btn.classList.remove('pri');
   };
+  // Send: card + beat + message where the phone allows it, otherwise as much of it as it can take
   sh.querySelector('#exShare').onclick = async () => {
     if (!result) return;
-    try { await navigator.share({ files: [result.file], title: result.name }); }
-    catch (e) { if (e.name !== 'AbortError') { toast('Sharing is not available here, so saving instead'); saveFile(); } }
+    const can = (d) => { try { return !!(navigator.canShare && navigator.canShare(d)); } catch { return false; } };
+    const tries = [];
+    if (card) tries.push({ files: [card, result.file], text: SHARE_TEXT });
+    tries.push({ files: [result.file], text: SHARE_TEXT });
+    if (card) tries.push({ files: [card], text: SHARE_TEXT });
+    const data = tries.find(can);
+    if (!data || !navigator.share) { toast('Sending isn\'t available here, so saving instead'); saveFile(result.url, result.fname); return; }
+    try { await navigator.share(data); }
+    catch (e) { if (e.name !== 'AbortError') { toast('Sending didn\'t work, so saving instead'); saveFile(result.url, result.fname); } }
   };
-  const saveFile = () => {
-    const a = document.createElement('a'); a.href = result.url; a.download = result.fname; document.body.appendChild(a); a.click(); a.remove();
+  const saveFile = (url, name) => {
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   };
-  sh.querySelector('#exSave').onclick = (e) => { if (!result) e.preventDefault(); else toast('Saving ' + result.fname); };
+  sh.querySelector('#exSave').onclick = (e) => { if (!result) e.preventDefault(); else toast('Saving your beat'); };
+  sh.querySelector('#exSaveCard').onclick = () => { if (card) { saveFile(cardUrl, card.name); toast('Saving your card'); } else toast('Your card is still being made'); };
 }
 
 // ---------------------------------------------------------------- sample recorder
@@ -1034,7 +1070,7 @@ function openFxSheet() {
   const name = (l) => (l === 'scratch' ? 'Scratch' : FADERS.find((f) => f.id === l)?.name || l);
   const lanes = LANES.filter((l) => hasLane(pat.fx[l]));
   const sh = openSheet(`<h2>FX moves in pattern ${esc(pat.name)}</h2>
-    <p>These were recorded with Rec FX. They play every time the loop comes round and go into the exported WAV.</p>
+    <p>These were recorded with Rec FX. They play every time the loop comes round and go into your saved beat.</p>
     <div class="list">${lanes.map((l) => `<div class="item"><span class="t"><b>${name(l)}</b></span><button class="btn ghost danger" data-clr="${l}">${icon('trash')}Clear</button></div>`).join('')}</div>
     <div class="row" style="margin-top:12px"><button id="fxAll" class="btn ghost danger wide">${icon('trash')}Clear all FX moves</button><button id="fxOk" class="btn pri wide">Done</button></div>`);
   const clear = (ls) => {
