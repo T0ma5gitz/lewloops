@@ -34,6 +34,8 @@ const log = (...a) => console.log('•', ...a);
     log('UA:', await exec('return navigator.userAgent.slice(0,60)'));
     log('module booted:', await exec('return !!window.lewloops && !!window.lewloops.app.project && window.lewloops.app.project.name'));
     log('splash gone:', await exec('return !document.getElementById("splash")'));
+    log('first-launch welcome in WebKit:', await exec('const w=document.querySelector(".welcome .wcard h2"); return w ? w.textContent : "none"'));
+    if (await exec('return !!document.querySelector(".welcome")')) { await exec('document.querySelector(".wskip").click()'); await new Promise((r) => setTimeout(r, 500)); }
     await shot('wk-main.png');
     log('first open is a blank track:', await exec('const a=window.lewloops.app; return a.project.name+", "+a.project.layers.length+" layers, button: "+document.getElementById("takeLbl").textContent'));
     // load the demo beat for the layer test

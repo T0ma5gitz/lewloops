@@ -14,7 +14,7 @@ const ok = (c, m, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m, x); if (
   for (const dev of ['iPhone 13', 'iPhone SE']) {
     const ctx = await b.newContext({ ...devices[dev] });
     await ctx.addInitScript(() => {
-      sessionStorage.setItem('lewloops.splash', '1');
+      sessionStorage.setItem('lewloops.splash', '1'); localStorage.setItem('lewloops.welcomed', 'true');
       window.__plays = [];
       const st = AudioBufferSourceNode.prototype.start;
       AudioBufferSourceNode.prototype.start = function (...a) { if (this.buffer.duration > 0.01) window.__plays.push(+this.buffer.duration.toFixed(2)); return st.apply(this, a); };

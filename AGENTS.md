@@ -25,6 +25,7 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
 - `js/fxdsp.js`: the DJ effects DSP (filter, echo, space, jet, lo-fi, scratch) and its automation driver. The **same file** runs live as an AudioWorklet (`addModule`, guarded `registerProcessor` at the end) and offline in the WAV export (`renderFx`). No imports and no DOM in it.
 - `js/dj.js`: the DJ tab UI: faders, scratch platter, Rec FX.
 - `js/intro.js`: the start-sequence sounds, synthesised into buffers.
+- `js/welcome.js`: the first-launch welcome ("Hey Lewis!") and the 6-step spotlight tour.
 - `js/card.js`: the share card (1080×1350 JPEG drawn on a canvas: wordmark, Lewis's picture, track name, waveform, stats).
 - `js/timeline.js`: canvas timeline: tap to select (cycles through stacked blocks), drag to move, zoom, lit playhead.
 - `js/recorder.js`: microphone capture to raw PCM, file import, trim helpers.
@@ -103,12 +104,17 @@ It is one of a set of Wardstar Games apps, but it is its **own project**:
   pre-rendered while the button shows, scheduled on the audio clock against the CSS timeline (cue times in
   main.js must match the delays in app.css), and played straight into the limiter. Reduced motion: fades, fewer
   cues. Feature tests skip it by setting `lewloops.splash`; `tests/splash.js` covers it.
+- **First-launch welcome (v6, the user's request).** Once ever (pref `welcomed`), right after the start sequence: a
+  "Hey Lewis!" card, then a 6-step tour that spotlights the real controls (pads, Record Loop, Close Loop, tabs, DJ,
+  menu) with a speech bubble. Skip at any point counts as seen. Menu "Show me how (tour)" replays it. If a step's
+  target moves or is renamed, update STEPS in welcome.js. Feature tests set `lewloops.welcomed`; `tests/welcome.js` covers it.
 - Buildless: plain ES modules, no bundler. Keep it that way.
 
 ## Test locally
 ```
 npx http-server -p 8080 -c-1 .
 NODE_PATH=$(npm root -g) node tests/splash.js http://localhost:8080/
+NODE_PATH=$(npm root -g) node tests/welcome.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/egg.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/share.js http://localhost:8080/
 NODE_PATH=$(npm root -g) node tests/v5.js http://localhost:8080/

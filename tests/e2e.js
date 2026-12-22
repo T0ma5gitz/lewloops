@@ -8,7 +8,7 @@ const log = (...a) => console.log('•', ...a);
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: ['microphone'], acceptDownloads: true });
   const p = await ctx.newPage();
-  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
+  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); localStorage.setItem("lewloops.welcomed", "true"); } catch {} }); // skip the start screen (tests/splash.js covers it)
   const errs = [];
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push('console: ' + m.text()); });

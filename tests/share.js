@@ -14,7 +14,7 @@ const ok = (c, m, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + m, x); if (
   for (const mode of ['share', 'noshare']) {
     const ctx = await b.newContext({ ...devices['iPhone 13'], acceptDownloads: true });
     await ctx.addInitScript((mode) => {
-      sessionStorage.setItem('lewloops.splash', '1');
+      sessionStorage.setItem('lewloops.splash', '1'); localStorage.setItem('lewloops.welcomed', 'true');
       if (mode === 'share') {
         window.__shared = null;
         navigator.canShare = (d) => !!d && Array.isArray(d.files);

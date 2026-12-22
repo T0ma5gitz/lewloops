@@ -7,7 +7,7 @@ const log = (...a) => console.log('•', ...a);
   // ---- A: same storage as e2e run (new context = fresh storage, so build state here)
   const ctx = await b.newContext({ ...devices['iPhone 13'], permissions: [] });
   const p = await ctx.newPage();
-  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
+  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); localStorage.setItem("lewloops.welcomed", "true"); } catch {} }); // skip the start screen (tests/splash.js covers it)
   const errs = [];
   p.on('pageerror', (e) => errs.push('pageerror: ' + e.message));
   // Simulate the user denying the microphone prompt

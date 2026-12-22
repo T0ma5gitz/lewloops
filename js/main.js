@@ -9,6 +9,7 @@ import { DJ, FADERS } from './dj.js';
 import { Engine } from './engine.js';
 import { playIntro, prepareIntro } from './intro.js';
 import { makeCard } from './card.js';
+import { createWelcome } from './welcome.js';
 import { Timeline } from './timeline.js';
 import { MicRecorder, decodeFile, autoTrim, finishClip, MAX_SECONDS } from './recorder.js';
 import * as store from './store.js';
@@ -65,6 +66,13 @@ app.pattern = () => getPattern(app.project, app.project.current);
 const engine = new Engine(app.getSound);
 app.engine = engine;
 
+// ---------------------------------------------------------------- first-launch welcome
+// Shown once ever, straight after the start sequence (or at once if the sequence already played this session).
+const welcome = createWelcome({ $, store, avatar: 'icons/avatar-lg.webp', sound: (n, g) => playIntro(engine.ctx, engine.limiter, n, g) });
+app.welcome = welcome;
+let splashFinished = false, booted = false;
+function splashDone() { splashFinished = true; if (booted) setTimeout(() => welcome.maybeOpen(), 250); }
+
 // ---------------------------------------------------------------- splash
 // Once per session. The start screen is just a "Tap to start" button (iPhones only allow sound after a
 // tap, and the tap also unlocks audio for the pads). The tap gives a small pop, then the logo is revealed
@@ -74,7 +82,7 @@ app.engine = engine;
   const sp = $('splash');
   let seen = false;
   try { seen = sessionStorage.getItem('lewloops.splash') === '1'; } catch {}
-  if (seen) { sp.remove(); return; }
+  if (seen) { sp.remove(); splashDone(); return; }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   sp.classList.add('wait');
   prepareIntro();
@@ -103,7 +111,7 @@ app.engine = engine;
       setTimeout(() => sp.classList.add('in'), ms(0));
       setTimeout(() => sp.classList.add('hit'), ms(HIT));
       setTimeout(() => sp.classList.add('go'), ms(GO));
-      setTimeout(() => sp.remove(), ms(GO) + (reduce ? 500 : 800));
+      setTimeout(() => { sp.remove(); splashDone(); }, ms(GO) + (reduce ? 500 : 800));
     };
     // a context that's still waking up has a frozen clock: wait for it (briefly) before scheduling
     if (!ctx || ctx.state === 'running') run();
@@ -738,6 +746,7 @@ async function openMenu() {
   const sh = openSheet(`<h2>LewLoops</h2>
     <div class="row"><button id="mNew" class="btn pri wide">${icon('plus')}New track</button><button id="mDemo" class="btn wide">${icon('play')}Demo beat</button></div>
     <div class="row" style="margin-top:8px"><button id="mExport" class="btn wide">${icon('share')}Save my beat</button><button id="mRec" class="btn wide">${icon('mic')}Record sample</button></div>
+    <button id="mTour" class="btn wide" style="width:100%;margin-top:8px">${icon('play')}Show me how (tour)</button>
     <h3>My tracks (saved on this device)</h3>
     <div class="list">${list.map((t) => `<div class="item${t.id === app.project.id ? ' cur' : ''}"><button class="t" data-open="${t.id}"><b>${esc(t.name)}</b><small>${t.bpm} BPM · ${new Date(t.updated).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</small></button><button class="ib danger" data-del="${t.id}" aria-label="Delete ${esc(t.name)}">${icon('trash')}</button></div>`).join('')}</div>
     <h3>Settings</h3>
@@ -750,13 +759,14 @@ async function openMenu() {
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
     <p><b>Save and send.</b> Tap Save my beat, pick the loop or the whole song, and tap Make my beat. You get a share card with your picture and your beat's name. Send my beat pops up your phone's share menu with the card, the beat and a message ready to text.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.6</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v6.0</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };
   sh.querySelector('#mDemo').onclick = async () => { closeSheet(); await switchProject(demoProject()); toast('Demo loaded. Press Play'); };
   sh.querySelector('#mExport').onclick = () => openExport();
   sh.querySelector('#mRec').onclick = () => openRecorder();
+  sh.querySelector('#mTour').onclick = () => { closeSheet(); setTimeout(() => welcome.open(), 300); };
   sh.querySelector('#mClick').onclick = (e) => { setClick(!app.click); e.currentTarget.setAttribute('aria-pressed', String(app.click)); e.currentTarget.textContent = app.click ? 'On' : 'Off'; };
   sh.querySelectorAll('[data-open]').forEach((b) => b.onclick = async () => {
     const p = await store.loadProject(b.dataset.open); closeSheet();
@@ -1265,5 +1275,6 @@ async function boot() {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
   window.lewloops = { app, engine, tl, store, dj, renderMix, encodeWav, takeHit, closeLoop, syncTake, setBars };
+  booted = true; if (splashFinished) setTimeout(() => welcome.maybeOpen(), 250);
 }
 boot();

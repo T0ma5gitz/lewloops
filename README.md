@@ -4,6 +4,10 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v6.0
+- First launch: a "Hey Lewis!" welcome and a quick 6-step tour that lights up each part of the app as it explains it.
+  Skip any time; replay it from the menu (Show me how).
+
 ## New in v5.6
 - The BPM button lights up on every beat while the track plays, with the same glow as the pads.
 

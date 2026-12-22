@@ -14,7 +14,7 @@ const near = (a, b, e = 1e-6) => Math.abs(a - b) < e;
   const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
   const ctx = await b.newContext({ ...devices['iPhone 13'] });
   const p = await ctx.newPage();
-  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); } catch {} }); // skip the start screen (tests/splash.js covers it)
+  await p.addInitScript(() => { try { sessionStorage.setItem("lewloops.splash", "1"); localStorage.setItem("lewloops.welcomed", "true"); } catch {} }); // skip the start screen (tests/splash.js covers it)
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   await p.goto(URL); await sleep(2000);
