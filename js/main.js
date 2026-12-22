@@ -1134,14 +1134,10 @@ function refresh(full) {
 
 function uiLoop() {
   const pos = engine.position();
-  // BPM button pulses on every beat while playing (flash on the beat, fading out over the beat)
+  // BPM button lights on every beat while playing, exactly like a pad does when it plays (same look, same ~0.12 s)
   const bpmB = $('bpmBtn');
-  if (pos && engine.playing) {
-    const k = Math.pow(1 - (pos.beat % 1), 3);
-    bpmB.style.setProperty('--beat', k.toFixed(3));
-    bpmB.classList.toggle('down', Math.floor(pos.beat) % 4 === 0);
-    bpmB.classList.add('beating');
-  } else if (bpmB.classList.contains('beating')) { bpmB.classList.remove('beating', 'down'); bpmB.style.removeProperty('--beat'); }
+  const beatLit = !!(pos && engine.playing) && (pos.beat % 1) * 60 / app.project.bpm < 0.12;
+  if (bpmB.classList.contains('hit') !== beatLit) bpmB.classList.toggle('hit', beatLit);
   // song follow + slot progress
   if (pos && app.project.mode === 'song' && !tl.down && pos.pat.id !== app.project.current) {
     app.project.current = pos.pat.id; app.selected = null; app.selChanged(); renderPatterns(); tl.layout();
