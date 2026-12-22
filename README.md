@@ -4,6 +4,9 @@ A pocket loop station for iPhone by Wardstar Games. Play your first loop on the 
 
 **Add to Home Screen:** open the site in Safari, tap Share, then *Add to Home Screen*. It launches full screen and works offline.
 
+## New in v5.6
+- The BPM button pulses in time while the track plays (a bigger pulse on beat 1 of each bar).
+
 ## New in v5.5
 - Saving is simpler: "Save my beat" in the menu, then "Make my beat".
 - Every saved beat gets a share card (logo, Lewis's picture, the beat's name, its waveform and a few stats).

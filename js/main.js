@@ -750,7 +750,7 @@ async function openMenu() {
     <p><b>Longer loops.</b> Tap the bars button to make the pattern longer: what you've got repeats to fill it, so you can add something different in bar 2.</p>
     <p><b>Tidy up.</b> Tap a block on the timeline to select it, then nudge, copy or delete it, or drag it. Where sounds are stacked, tap again for the next one. Loop On/Off only decides whether playback repeats.</p>
     <p><b>Save and send.</b> Tap Save my beat, pick the loop or the whole song, and tap Make my beat. You get a share card with your picture and your beat's name. Send my beat pops up your phone's share menu with the card, the beat and a message ready to text.</p>
-    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.5</p>
+    <p class="note">No account needed. Tracks and recordings stay on this iPhone. LewLoops by Wardstar Games · v5.6</p>
     <button id="mClose" class="btn wide" style="width:100%;margin-top:4px">Close</button>`);
   sh.querySelector('#mClose').onclick = () => closeSheet();
   sh.querySelector('#mNew').onclick = async () => { closeSheet(); await switchProject(newProject(`Track ${list.length + 1}`)); toast('New track. Tap pads to start'); };
@@ -1134,6 +1134,14 @@ function refresh(full) {
 
 function uiLoop() {
   const pos = engine.position();
+  // BPM button pulses on every beat while playing (flash on the beat, fading out over the beat)
+  const bpmB = $('bpmBtn');
+  if (pos && engine.playing) {
+    const k = Math.pow(1 - (pos.beat % 1), 3);
+    bpmB.style.setProperty('--beat', k.toFixed(3));
+    bpmB.classList.toggle('down', Math.floor(pos.beat) % 4 === 0);
+    bpmB.classList.add('beating');
+  } else if (bpmB.classList.contains('beating')) { bpmB.classList.remove('beating', 'down'); bpmB.style.removeProperty('--beat'); }
   // song follow + slot progress
   if (pos && app.project.mode === 'song' && !tl.down && pos.pat.id !== app.project.current) {
     app.project.current = pos.pat.id; app.selected = null; app.selChanged(); renderPatterns(); tl.layout();

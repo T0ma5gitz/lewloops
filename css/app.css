@@ -338,6 +338,10 @@ select.pill { appearance: none; -webkit-appearance: none; border: 0; padding: 0 
 .platter.on { box-shadow: 0 0 0 3px var(--acc), 0 0 22px rgba(53,150,255,.6); }
 .platter.auto { box-shadow: 0 0 0 3px var(--rec), 0 0 18px rgba(255,77,94,.5); }
 .dj.nofx .fader:not([data-fx=pitch]), .dj.nofx .deck, .dj.nofx #fxRec { opacity: .35; pointer-events: none; }
+.tbtn.bpm.beating { --beat: 0; transform: scale(calc(1 + var(--beat) * .06)); color: color-mix(in srgb, var(--acc-hi) calc(var(--beat) * 100%), var(--ink));
+  box-shadow: 0 0 0 calc(var(--beat) * 2px) var(--acc), 0 0 calc(var(--beat) * 22px) rgba(53,150,255,calc(var(--beat) * .7)); }
+.tbtn.bpm.beating.down { box-shadow: 0 0 0 calc(var(--beat) * 3px) var(--acc), 0 0 calc(var(--beat) * 30px) rgba(53,150,255,calc(var(--beat) * .9)); }
+@media (prefers-reduced-motion: reduce) { .tbtn.bpm.beating { transform: none; } }
 @keyframes pulse { 50% { opacity: .72; } }
 
 /* portrait only: phones turned sideways get a polite message instead of a squashed app */
